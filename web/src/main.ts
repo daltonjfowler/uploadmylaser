@@ -25,6 +25,7 @@ import { bounds, pointCount, toDxf, trace, type Pt as TracePt } from './trace';
 import { binaryStringToBytes, bytesToBinaryString, dxfFlavour, dxfUnitsCode, sketchDxf, UNIT_MM as DXF_UNIT_MM } from './dxf';
 import { dropLocal, keepLocal, localView, safePreview, type DesignPart, type Source } from './sketch';
 import { initThemeButton } from './theme';
+import { cleanKept, idbGet, idbSet, KEEP_POINTS_BROWSER, KEEP_POINTS_FILE, packKept, type Kept } from './keep';
 import { cadAngle, Workspace, type Box, type Dim, type PartView, type Tool } from './workspace';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -114,7 +115,7 @@ async function init(): Promise<void> {
   ws.setBed(machine.bedWidthMm, machine.bedHeightMm);
   ws.setHeadDot(relative());
   ws.setZeroCorner(zeroRight(), zeroBottom());
-  restore();
+  const kept = await restore();
   if (material) {
     $<HTMLInputElement>('myMatW').value = String(material.w);
     $<HTMLInputElement>('myMatH').value = String(material.h);
@@ -126,6 +127,7 @@ async function init(): Promise<void> {
     materialId = materials.length === 1 ? materials[0].id : '';
     powerChoice = {}; // the saved depth was for another material
   }
+  if (kept) seedKept(kept, parts.map((q) => [q.id, q]));
   applyUnits();
   renderPalette();
   if (!LaserLink.supported()) $('status').textContent = 'Use Chrome to connect the laser';
@@ -249,6 +251,25 @@ function remember(res: ProcessResponse, ids: number[], sigs: string[]): void {
   for (const [i, list] of found) {
     const q = find(ids[i]);
     if (q?.source.kind === 'file') setKnownColors(q.source.data, list);
+  }
+}
+
+/** The server's last drawing of the parts on screen and their files' colours, to keep with the design
+ *  (web/src/keep.ts), or null when there is none or it is too big. */
+function keptNow(maxPoints: number): Kept | null {
+  return packKept(parts, (id) => { const q = find(id); return q ? viewOf(q) : null; },
+    (id) => { const q = find(id); return q?.source.kind === 'file' ? knownColors.get(q.source.data) ?? null : null; }, maxPoints);
+}
+
+/** Put kept drawings back, so a reopened design shows its real colours before the server answers (a new
+ *  tab has no class phrase). `pairs`: the id each part had when kept, and the part now. */
+function seedKept(k: Kept, pairs: [number, DesignPart][]): void {
+  const ctx = sigCtx();
+  for (const [old, q] of pairs) {
+    const v = k.views[old];
+    if (v) cacheView(partSig(q, ctx), { id: q.id, ...v });
+    const c = k.colours[old];
+    if (c && q.source.kind === 'file') setKnownColors(q.source.data, c);
   }
 }
 
@@ -617,7 +638,8 @@ async function saveBlob(blob: Blob, name: string, what: string, ext: string): Pr
 }
 
 function designJson(): string {
-  return JSON.stringify({ kind: DESIGN_KIND, version: 1, savedAt: new Date().toISOString(), materialId, colorMap, powerChoice, parts });
+  // kept: the drawing and colour list, so the design opens in colour before the server answers (keep.ts)
+  return JSON.stringify({ kind: DESIGN_KIND, version: 1, savedAt: new Date().toISOString(), materialId, colorMap, powerChoice, parts, kept: keptNow(KEEP_POINTS_FILE) ?? undefined });
 }
 
 $('save').onclick = async () => {
@@ -692,14 +714,14 @@ function idAfter(ps: DesignPart[]): number {
 }
 
 /** A saved design, checked enough that a broken or odd file can't break the page (the server checks the rest). */
-function readDesign(text: string): { parts: DesignPart[]; materialId: string; colorMap: Record<string, ColorChoice>; powerChoice: Partial<Record<OpKind, number>> } | null {
+function readDesign(text: string): { parts: DesignPart[]; materialId: string; colorMap: Record<string, ColorChoice>; powerChoice: Partial<Record<OpKind, number>>; kept: Kept } | null {
   let d: unknown;
   try { d = JSON.parse(text); } catch { return null; }
   const o = d as Record<string, unknown>;
   if (!o || o.kind !== DESIGN_KIND || !Array.isArray(o.parts)) return null;
   const ps = cleanParts(o.parts);
   if (!ps.length) return null;
-  return { parts: ps, materialId: typeof o.materialId === 'string' ? o.materialId : '', colorMap: plainObj(o.colorMap), powerChoice: cleanPower(o.powerChoice) };
+  return { parts: ps, materialId: typeof o.materialId === 'string' ? o.materialId : '', colorMap: plainObj(o.colorMap), powerChoice: cleanPower(o.powerChoice), kept: cleanKept(o.kept, KEEP_POINTS_FILE) };
 }
 
 /** Put a saved design's parts on the workspace with fresh ids (so Import can add one next to another). */
@@ -719,6 +741,8 @@ function placeDesign(d: NonNullable<ReturnType<typeof readDesign>>, replace: boo
     colorMap = { ...d.colorMap, ...colorMap };
   }
   for (const q of added) parts.push(q);
+  // its kept drawing is right only for the material and colours it was saved with
+  if (materialId === d.materialId && JSON.stringify(colorMap) === JSON.stringify(d.colorMap)) seedKept(d.kept, d.parts.map((q, i) => [q.id, added[i]]));
   select(null);
   changed();
   if (replace && d.materialId && !materials.some((m) => m.id === d.materialId)) warn('This design used a material this laser does not have. Pick a material.');
@@ -3572,28 +3596,49 @@ function save(): void {
 }
 
 let saveFailSaid = false; // say it once, not on every change
+let savedAt = 0; // newer copy wins on restore (localStorage or IndexedDB)
+/** Two copies: localStorage at once (it survives a tab closed this very moment, but holds only ~5 MB) and
+ *  IndexedDB (room for big designs, and the server's drawing, keep.ts; it finishes a moment later). */
 function saveNow(): void {
   clearTimeout(saveTimer);
   saveTimer = 0;
+  savedAt = Math.max(Date.now(), savedAt + 1);
+  const state = { savedAt, parts, colorMap, powerChoice, materialId, color, locked, unit, material, joinLines };
+  let small = true;
   try {
-    localStorage.setItem(STORE, JSON.stringify({ parts, colorMap, powerChoice, materialId, color, locked, unit, material, joinLines }));
-    saveFailSaid = false;
+    localStorage.setItem(STORE, JSON.stringify(state));
   } catch {
-    // too big for storage (or storage is blocked): the design still works, it just won't survive a reload.
-    // The older copy already stored is left alone: a failed save must not lose it.
+    small = false; // too big (or blocked): IndexedDB below; the older copy stays, a failed save must not lose it
+  }
+  let kept: Kept | null = null;
+  try { kept = keptNow(KEEP_POINTS_BROWSER); } catch { /* keep the design without it */ }
+  const said = () => {
     if (!saveFailSaid && !document.hidden) {
       saveFailSaid = true;
       warn('This design is too big to keep in this browser, so a reload may bring back an older copy. Press Save to keep it as a file.');
     }
-  }
+  };
+  // put() copies the value at once, so later edits cannot change what is being written
+  idbSet(STORE, { ...state, kept }).then(() => { saveFailSaid = false; }, () => { if (!small) said(); });
 }
 window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveNow(); });
 
-function restore(): void {
+/** The newest kept copy of the design (localStorage or IndexedDB). Its kept drawing comes back to be put
+ *  in place once the material is settled (init), since the drawing belongs to the material. */
+async function restore(): Promise<Kept | null> {
+  let local: Record<string, unknown> | null = null;
+  try { local = JSON.parse(localStorage.getItem(STORE) ?? 'null'); } catch { /* none */ }
+  let big: Record<string, unknown> | null = null;
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) ?? 'null');
-    if (!s || typeof s !== 'object' || !Array.isArray(s.parts)) return;
+    big = await Promise.race([idbGet(STORE) as Promise<Record<string, unknown> | null>, new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+  } catch { /* none, or IndexedDB blocked */ }
+  const at = (s: Record<string, unknown> | null) => (s && typeof s === 'object' && typeof s.savedAt === 'number' ? s.savedAt : 0);
+  const useBig = !!big && typeof big === 'object' && Array.isArray(big.parts) && at(big) >= at(local);
+  const s = (useBig ? big : local) as Record<string, any> | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  savedAt = Math.max(at(local), at(big));
+  try {
+    if (!s || typeof s !== 'object' || !Array.isArray(s.parts)) return null;
     // checked like a .uml file: one bad part would break every redraw
     parts = cleanParts(s.parts);
     colorMap = plainObj(s.colorMap);
@@ -3606,8 +3651,10 @@ function restore(): void {
     if (s.joinLines === false) joinLines = false;
     if (s.unit === 'cm' || s.unit === 'in') unit = s.unit;
     nextId = idAfter(parts); // group ids too, or a new group could join an old one
+    return useBig ? cleanKept(s.kept, KEEP_POINTS_BROWSER) : null;
   } catch {
     parts = [];
+    return null;
   }
 }
 

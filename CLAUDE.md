@@ -23,6 +23,9 @@ anything not marked verified there as a guess.
 - `web/`: Vite multi-page (index, teacher/, display/). `serial-test.html` is dev-only and must stay
   OUT of the production build (it sends raw bytes to the laser). No framework. Keep the bundle small, since
   Chromebooks are slow. `workspace.ts` is the canvas, `main.ts` the app state, `shapes.ts` draws Box/Circle as SVG.
+- Keeping a design (Dalton 2026-12-05): autosave goes to localStorage AND IndexedDB (newest `savedAt` wins),
+  and both the IndexedDB copy and .uml files carry `kept` (`web/src/keep.ts`): the server's last drawing per part
+  and each file's colour list, so a new tab with no class phrase still shows the real colours and layers.
 - A design is a list of **parts** (file or text). Each part's placement puts its **top-right corner** at
   (xMm, yMm) after scale/rotate. Files go as multipart `file0..fileN`, matched by `fileIndex`.
 
