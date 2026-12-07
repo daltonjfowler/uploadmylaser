@@ -30,7 +30,7 @@
   <!-- One block, pinned: the menus and the size row never scroll away, at any zoom (Dalton 2026-10-07) -->
   <div class="topbars">
   <header class="titlebar">
-    <strong class="brand"><img src="/icon.svg" data-logo alt="" width="54" height="54">uploadmylaser</strong>
+    <h1 class="brand"><img src="/icon.svg" data-logo alt="" width="54" height="54">uploadmylaser</h1>
     <button id="help" class="toplink" type="button" data-hint="Shortcuts and tips.">ⓘ Help</button>
     <button id="about" class="toplink" type="button" data-hint="What uploadmylaser is for.">About</button>
     <a class="toplink" href="/teacher/" data-hint="For teachers: presets, machine settings and the class phrase.">Teacher</a>
@@ -44,7 +44,7 @@
   </header>
 
   <nav class="toolbar" aria-label="Menus">
-    <div class="menubar" role="menubar">
+    <div class="menubar">
       <button class="menubtn" data-menu="file" aria-haspopup="menu">File ▾</button>
       <button class="menubtn" data-menu="edit" aria-haspopup="menu">Edit ▾</button>
       <button class="menubtn" data-menu="arrange" aria-haspopup="menu">Arrange ▾</button>
@@ -80,6 +80,7 @@
     <input type="file" id="pictureFile" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden>
   </nav>
 
+  <section class="sizewrap" aria-label="Size and position">
   <div class="sizebar" id="sizebar">
     <span id="selName" class="muted">Nothing selected. Click a part to select it.</span>
     <span id="selControls" hidden>
@@ -106,7 +107,8 @@
     <span id="fontTip" class="muted small"></span>
     <label class="unitsel" data-hint="Units for sizes and the rulers.">Units <select id="units"><option value="mm">mm</option><option value="cm">cm</option><option value="in">in</option></select></label>
   </div>
-  <div id="barsGrip" class="barsgrip" role="separator" aria-orientation="horizontal" aria-label="Drag to make the menus bigger or smaller" tabindex="0" data-hint="Drag down to make the menus bigger, up to make them smaller. Double-click to reset."></div>
+  <div id="barsGrip" class="barsgrip" role="separator" aria-orientation="horizontal" aria-label="Drag to make the menus bigger or smaller" aria-valuenow="100" aria-valuemin="70" aria-valuemax="160" tabindex="0" data-hint="Drag down to make the menus bigger, up to make them smaller. Double-click to reset."></div>
+  </section>
   </div>
 
   <main class="workarea">
@@ -201,20 +203,25 @@
         <p id="estimate" class="small"></p>
         <label class="check" data-hint="Lines whose ends touch are cut as one path, and a line drawn twice is cut only once. Cleaner, faster cuts, and loose CAD lines cut holes first."><input type="checkbox" id="joinLines" checked> Join touching lines</label>
         <ul id="messages" class="messages"></ul>
+      </details>
+      <!-- Pinned to the bottom of the side panel: on a Chromebook window Send sat far below the fold (2026-12-06) -->
+      <div class="sendbar" id="sendBar">
+        <button id="stop" class="stop wide" hidden>STOP</button>
         <label class="ack"><input type="checkbox" id="ack"> The lid is closed and I will stay with the laser the whole time.</label>
         <label class="panelname" id="panelNameRow" hidden data-hint="The name your job gets in the laser's file list. Up to 8 letters or numbers.">Name on the laser <input id="panelName" maxlength="8" autocomplete="off" spellcheck="false"></label>
         <button id="send" class="go wide" disabled data-hint="Loads your design onto the laser. It does NOT start it: you press Frame, then Start, on the laser itself.">Send to laser</button>
-        <progress id="progress" max="1" value="0" hidden></progress>
-        <button id="exportTeacher" class="wide" data-hint="One file for your teacher: your design, the laser file (when it is ready) and a note. Use it when there is no laser here or something went wrong.">📦 Export for teacher</button>
-        <button id="downloadRd" class="wide" disabled data-hint="No laser in this room? Save the finished job as a laser file (.rd) and give it to your teacher. Or use Save to keep the design and open it again later.">⬇ Download laser file</button>
-        <button id="stop" class="stop wide" hidden>STOP</button>
-      </details>
+        <progress id="progress" max="1" value="0" hidden aria-label="Sending to the laser"></progress>
+        <div class="sendmore">
+          <button id="downloadRd" disabled data-hint="No laser in this room? Save the finished job as a laser file (.rd) and give it to your teacher. Or use Save to keep the design and open it again later.">⬇ Download laser file</button>
+          <button id="exportTeacher" data-hint="One file for your teacher: your design, the laser file (when it is ready) and a note. Use it when there is no laser here or something went wrong.">📦 Export for teacher</button>
+        </div>
+      </div>
     </aside>
   </main>
 
   <footer class="hint"><span id="hint"></span><span class="credit">Internal district tool. <a href="/teacher/">Teacher</a> <a href="https://uploadmycode.com" target="_blank" rel="noopener">uploadmycode</a> <a href="https://uploadmymodel.com" target="_blank" rel="noopener">uploadmymodel</a> <a href="https://uploadmycut.com" target="_blank" rel="noopener">uploadmycut (unfinished)</a> <a href="https://roomdj.com" target="_blank" rel="noopener">RoomDJ</a> <a href="https://teachchat.app" target="_blank" rel="noopener">teachChat</a> <a href="https://daltonjfowler.com" target="_blank" rel="noopener">Made by Dalton Fowler</a> <a href="/legal" target="_blank" rel="noopener">Privacy &amp; legal</a> <a href="https://github.com/daltonjfowler/uploadmylaser" target="_blank" rel="noopener">Open source</a></span></footer>
 
-  <div id="unitsDlg" class="gate" hidden>
+  <div id="unitsDlg" class="gate" hidden role="dialog" aria-modal="true" aria-label="What units did you draw in?">
     <form id="unitsForm" class="card">
       <h2>What units did you draw in?</h2>
       <p id="unitsInfo" class="muted small"></p>
@@ -240,7 +247,7 @@
   </div>
 
   <div id="libraryDlg" class="gate" hidden>
-    <div class="card wide">
+    <div class="card wide" role="dialog" aria-modal="true" aria-label="Shapes">
       <div class="dlghead"><h2>Shapes</h2><button type="button" id="libClose">Close</button></div>
       <p class="muted small">Click one to add it, 40 mm across, in the colour picked at the bottom. Resize it with the white squares.</p>
       <div id="libGrid"></div>
@@ -248,14 +255,14 @@
   </div>
 
   <div id="aboutDlg" class="gate" hidden>
-    <div class="card about">
+    <div class="card about" role="dialog" aria-modal="true" aria-label="About uploadmylaser">
       <div class="dlghead"><h2>About uploadmylaser</h2><button type="button" id="aboutClose">Close</button></div>
       <p>uploadmylaser is laser cutter software in Chrome. Open an SVG or DXF drawing, or add your own text and shapes, then send the job to the class laser cutter through a USB cable. Nothing to install.</p>
       <p class="aboutnote">Made by <a href="https://daltonjfowler.com" target="_blank" rel="noopener">Dalton Fowler</a>. <a href="/legal" target="_blank" rel="noopener">Privacy &amp; legal</a></p>
     </div>
   </div>
   <div id="helpDlg" class="gate" hidden>
-    <div class="card wide help">
+    <div class="card wide help" role="dialog" aria-modal="true" aria-label="Shortcuts and tips">
       <div class="dlghead"><h2>Shortcuts and tips</h2><button type="button" id="resetView" data-hint="Menus, side panel and bed back to their normal size. Your design and settings stay.">↺ Reset view</button><button type="button" id="helpClose">Close</button></div>
       <div class="helpcols">
         <section>
@@ -331,7 +338,7 @@
     </div>
   </div>
 
-  <div id="photoDlg" class="gate" hidden>
+  <div id="photoDlg" class="gate" hidden role="dialog" aria-modal="true" aria-label="Picture">
     <form id="photoForm" class="card wide">
       <h2>Picture</h2>
       <p class="muted small"><b>Dots</b> engrave a photo (beta: try a small one first). <b>Trace</b> turns a logo or drawing into outlines you can cut, mark or engrave, or download as SVG or DXF.</p>
@@ -364,7 +371,7 @@
     </form>
   </div>
 
-  <div id="boxDlg" class="gate" hidden>
+  <div id="boxDlg" class="gate" hidden role="dialog" aria-modal="true" aria-label="Box maker">
     <form id="boxForm" class="card wide">
       <h2>Box maker</h2>
       <p class="muted small">A box with finger joints that press together. Everything is Cut through.</p>
@@ -392,7 +399,7 @@
     </form>
   </div>
 
-  <div id="patternDlg" class="gate" hidden>
+  <div id="patternDlg" class="gate" hidden role="dialog" aria-modal="true" aria-label="Pattern">
     <form id="patternForm" class="card">
       <h2>Pattern</h2>
       <p class="muted small">Makes copies of the selected part in rows and columns.</p>
@@ -409,12 +416,12 @@
     </form>
   </div>
 
-  <div id="gate" class="gate" hidden>
+  <div id="gate" class="gate" hidden role="dialog" aria-modal="true" aria-label="Class phrase">
     <form id="gateForm" class="card">
       <h2>Class phrase</h2>
       <p class="muted">Your design goes to the school's laser processor to be previewed and sent.
         Ask your teacher for today's phrase.</p>
-      <input id="phrase" autocomplete="off">
+      <input id="phrase" autocomplete="off" aria-label="Class phrase">
       <div class="row"><button class="go">Go</button> <button type="button" id="gateLater">Not now</button></div>
       <p id="gateErr" class="err"></p>
     </form>

@@ -3209,6 +3209,7 @@ function setBarsZoom(z: number, save = true): number {
   const apply = () => {
     if (z === 1) topbars.style.removeProperty('--bars-zoom');
     else topbars.style.setProperty('--bars-zoom', String(z));
+    $('barsGrip').setAttribute('aria-valuenow', String(Math.round(z * 100))); // screen readers hear the size
   };
   apply();
   // Never past half the screen: on a phone a finger on the handle zoomed them over the whole bed (Dalton 2026-10-30)

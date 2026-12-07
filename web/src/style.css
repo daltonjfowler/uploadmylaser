@@ -23,21 +23,24 @@ body { margin: 0; font-size: 15px; line-height: 1.45; background: var(--bg); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .page { max-width: 1000px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 1.4rem; } h2 { font-size: 1rem; margin: 0 0 8px; } h3 { font-size: .9rem; margin: 10px 0 6px; }
-button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 5px; border: 1px solid var(--line); background: var(--btn); color: var(--ink); cursor: pointer; }
+button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--btn); color: var(--ink); cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .55; cursor: default; }
 button.small { padding: 4px 10px; font-size: .85rem; }
 button.go, button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; padding-inline: 1rem; }
+/* The uploadmy family look (Dalton 2026-12-06, same on uploadmymodel and uploadmycode): buttons 8 px round,
+   the big main button 40 px tall, cards 10 px, edged buttons top right. Only the colour differs. */
+button.go.wide { min-height: 40px; font-size: 1rem; }
 button.stop { background: var(--stop-bg); color: #fff; border-color: var(--stop-bg); font-weight: 800; letter-spacing: .05em; padding: 10px 22px; }
 button.wide { width: 100%; margin: 6px 0; }
-input, select { font: inherit; font-size: .9rem; padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px; max-width: 100%; background: var(--field); color: var(--ink); }
+input, select { font: inherit; font-size: .9rem; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; max-width: 100%; background: var(--field); color: var(--ink); }
 input[type="number"] { width: 6em; }
 label { display: inline-flex; gap: 6px; align-items: center; }
 label.block { display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-weight: 600; font-size: .9rem; }
 .muted { color: var(--muted); } .small { font-size: .85rem; }
 .err { color: var(--stop); } .warn { color: var(--warn); } .ok { color: var(--ok); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
 .card.inner { background: var(--card2); }
 .pill { font-size: .85rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .pill.ok { color: var(--ok); border-color: var(--ok); }
@@ -46,10 +49,12 @@ label.block { display: flex; flex-direction: column; align-items: stretch; gap: 
 .messages .note { color: var(--ink); }
 .ack { margin: 8px 0; align-items: flex-start; font-size: .9rem; }
 .panelname { margin: 0 0 8px; gap: 8px; }
-.panelname input { width: 9ch; text-transform: uppercase; font-family: ui-monospace, monospace; }
+.panelname input { width: calc(8.5ch + 20px); /* all 8 letters show (9ch with the padding showed 6) */ text-transform: uppercase; font-family: ui-monospace, monospace; }
 .gate { position: fixed; inset: 0; background: rgba(17,24,39,.6); display: grid; place-items: center; z-index: 10; padding: 16px; }
 .gate .card { max-width: 360px; width: 100%; max-height: calc(100vh - 32px); overflow-y: auto; } /* short laptop screens: the buttons stay reachable */
-.gate input { width: 100%; margin: 6px 0; }
+/* Only the text box (the class phrase): a bare `.gate input` also stretched the Box maker's radios, ticks and
+   number boxes to the full row, so their words wrapped beside a wide empty box (2026-12-06). */
+.gate input:not([type]), .gate input[type="text"] { width: 100%; margin: 6px 0; }
 .log { background: #111827; color: #d1fae5; padding: 10px; border-radius: 8px; max-height: 360px; overflow: auto; font-size: .8rem; white-space: pre-wrap; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .op { min-width: 90px; text-transform: capitalize; font-weight: 600; }
@@ -67,7 +72,7 @@ body.app > .hint { grid-row: 3; }
 .barsgrip::after { content: ""; display: block; width: 44px; height: 3px; margin: 2px auto 0; border-radius: 2px; background: var(--line); }
 .barsgrip:hover::after, .barsgrip.on::after, .barsgrip:focus-visible::after { background: var(--accent); }
 .titlebar { display: flex; flex-wrap: wrap; row-gap: 6px; gap: 8px; align-items: center; padding: 8px 12px; background: var(--top); color: var(--ink); border-bottom: 1px solid var(--line); }
-.brand { margin-right: auto; font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; display: inline-flex; align-items: center; gap: 10px; }
+.brand { margin: 0 auto 0 0; font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; display: inline-flex; align-items: center; gap: 10px; }
 .brand img { border-radius: 12px; }
 .toolbar, .sizebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: var(--chrome2); color: var(--chrome-ink); border-bottom: 1px solid var(--line); }
 .toolbar button { padding: 5px 9px; }
@@ -77,7 +82,10 @@ body.app > .hint { grid-row: 3; }
 .sizebar { background: var(--chrome); min-height: 44px; font-size: .9rem; }
 .sizebar input, .sizebar select { padding: 3px 6px; }
 .sizebar input[type="number"] { width: 5em; }
-.sizebar #selControls, .sizebar #textControls { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* contents: each field wraps on its own, so a narrow window gets two rows, not four (the whole group used to
+   drop below the part name, then Units took a row of its own) */
+.sizebar #selControls { display: contents; }
+.sizebar #textControls { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; } /* text, font and size stay together */
 .sizebar .muted { color: var(--muted); }
 .workarea { display: grid; grid-template-columns: 64px minmax(0, 1fr) var(--panels-w, 300px); grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .tools { display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--chrome2); border-right: 1px solid var(--line); }
@@ -93,7 +101,7 @@ body.app > .hint { grid-row: 3; }
 .workarea { position: relative; }
 .panelgrip { position: absolute; top: 0; bottom: 0; right: calc(var(--panels-w, 300px) - 4px); width: 8px; cursor: col-resize; touch-action: none; z-index: 3; }
 .panelgrip:hover, .panelgrip.on { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-.panel { min-width: 0; background: var(--card); border: 1px solid var(--panel-line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.panel { min-width: 0; background: var(--card); border: 1px solid var(--panel-line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .panel h2 { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
 .panel > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; }
 .panel > summary::-webkit-details-marker { display: none; }
@@ -137,11 +145,20 @@ body.app > .hint { grid-row: 3; }
 .steps li.done { color: var(--ok); }
 .steps li.done::marker { content: "✓  "; }
 .panels progress { width: 100%; }
+/* Send, Download and Export stay pinned to the bottom of the side panel, under whatever scrolls (2026-12-06):
+   on a 1366x768 Chromebook, Send to laser sat about 1000 px down the panel. */
+.sendbar { position: sticky; bottom: -8px; z-index: 2; margin: 0 -8px -8px; padding: 6px 10px 8px; background: var(--panels);
+  border-top: 1px solid var(--panel-line); box-shadow: 0 -6px 12px -8px rgba(0,0,0,.35); }
+.sendbar .ack { margin: 2px 0 4px; font-size: .85rem; line-height: 1.3; }
+.sendbar .panelname { margin: 2px 0 4px; font-size: .9rem; }
+.sendbar button.wide { margin: 4px 0; }
+.sendmore { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.sendmore button { flex: 1 1 0; min-width: 0; padding: 5px 6px; font-size: .82rem; line-height: 1.2; } /* side by side; words wrap in a narrow panel */
 .hint { display: flex; gap: 12px; justify-content: space-between; padding: 5px 12px; background: var(--top); color: var(--muted); border-top: 1px solid var(--line); font-size: .8rem; min-height: 26px; }
 .hint .credit { flex: none; color: var(--muted); }
 .hint a { color: var(--muted); text-decoration: underline; margin-left: 8px; }
 .hint a:hover { color: var(--accent); }
-.toplink { color: var(--ink); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 5px; font-size: .9rem; background: var(--btn); }
+.toplink { color: var(--ink); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: .9rem; background: var(--btn); }
 .toplink:hover { border-color: var(--accent); }
 button.toplink { background: transparent; font: inherit; font-size: .9rem; cursor: pointer; }
 .pagefoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 24px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
@@ -155,10 +172,15 @@ button.toplink { background: transparent; font: inherit; font-size: .9rem; curso
   .stage { height: 60vh; }
   .panels { grid-column: 1 / -1; border-left: 0; }
   .tools { overflow-y: auto; }
+  .sendbar { position: static; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; } /* the page scrolls here */
 }
 /* phones: everything wraps, tools become a row above the bed, nothing scrolls sideways */
 @media (max-width: 640px) {
   body.app { overflow-x: hidden; }
+  /* Not pinned on a phone (2026-12-06): the bars are 330 to 460 px tall here, and pinned they covered half the
+     screen and the bed scrolled under them. Touch screens only: a laptop zoomed in this far keeps them
+     pinned (Dalton 2026-10-07: the size row must not scroll away when zoomed). */
+  @media (pointer: coarse) { .topbars { position: static; } }
   .titlebar { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
   .brand { font-size: 1rem; flex: 1 1 100%; margin-right: 0; }
   .brand img { width: 42px; height: 42px; border-radius: 9px; }
@@ -168,8 +190,9 @@ button.toplink { background: transparent; font: inherit; font-size: .9rem; curso
   .sep { display: none; }
   .sizebar .unitsel { margin-left: 0; }
   .workarea { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
-  .tools { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 4px 6px; }
-  .tool { flex: 0 0 58px; }
+  /* Two rows instead of a sideways scroll: Shapes, Picture, Box maker and Pattern were off the edge */
+  .tools { flex-direction: row; flex-wrap: wrap; overflow: visible; padding: 4px 6px; }
+  .tool { flex: 1 0 52px; }
   .stage { height: max(62vh, 340px); }
   .palette { padding: 5px 6px; }
   .hint { flex-wrap: wrap; gap: 4px; padding: 6px 8px; }
@@ -290,7 +313,7 @@ kbd { font: 600 .8rem ui-monospace, Consolas, monospace; padding: 1px 5px; borde
 .layer .layerpick .words { display: flex; flex-direction: column; }
 .lenbox input#angInput { width: 5em; }
 
-.ctxmenu { position: fixed; z-index: 50; min-width: 170px; padding: 4px; background: var(--panel, var(--btn)); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; }
+.ctxmenu { position: fixed; z-index: 50; min-width: 170px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; background: var(--panel, var(--btn)); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; }
 .ctxmenu[hidden] { display: none; }
 .ctxmenu button { text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 4px; font: inherit; font-size: .9rem; color: var(--ink); cursor: pointer; }
 .ctxmenu button:hover, .ctxmenu button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
@@ -331,6 +354,22 @@ kbd { font: 600 .8rem ui-monospace, Consolas, monospace; padding: 1px 5px; borde
 /* the left draw tools always fit: shorter buttons on short screens, and a scroll if still needed */
 .tools { overflow-y: auto; min-height: 0; }
 @media (max-height: 820px) { .tool { padding: 3px 2px; font-size: 1.05rem; gap: 0; } .tools { gap: 3px; } }
+/* Chromebook windows (1366x768 less the browser bars): all twelve tools still fit, names kept (2026-12-06;
+   Shapes, Picture, Box maker and Pattern were below the fold with no sign of a scroll). Wider than a phone only.
+   Narrow tablets too: their bars wrap to two rows and leave the tools less height. */
+@media (max-height: 800px) and (min-width: 641px), (max-width: 900px) and (min-width: 761px) {
+  .tools { gap: 2px; padding: 4px; }
+  .tool { padding: 2px 1px; font-size: .95rem; line-height: 1.2; }
+  .tool span { font-size: .64rem; white-space: nowrap; }
+  .brand img { width: 40px; height: 40px; border-radius: 10px; }
+  .titlebar { padding-block: 5px; }
+}
+@media (max-height: 700px) and (min-width: 641px) {
+  .tool { padding: 1px; font-size: .9rem; line-height: 1.15; }
+  .tool span { font-size: .6rem; }
+  .brand img { width: 34px; height: 34px; border-radius: 8px; }
+  .sizebar { min-height: 40px; }
+}
 
 /* Zoomed laptops (Dalton 2026-10-07): browser zoom makes the page narrow, so keep the bars compact and the
    footer to one line instead of letting them eat the bed. */
