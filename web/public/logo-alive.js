@@ -29,10 +29,23 @@
     return drawing;
   }
 
+  // A logo in a link to ANOTHER page (a teacher page's logo goes back to the student page,
+  // Dalton 2026-12-16) is a real link: a click or tap on it, still or moving, follows the link.
+  // A logo in a link to the page it is on keeps tap-to-animate.
+  function leads(img) {
+    var link = img.closest('a[href]');
+    if (!link) return false;
+    try {
+      var to = new URL(link.href, location.href);
+      return to.origin !== location.origin || to.pathname !== location.pathname;
+    } catch (e) { return false; }
+  }
+
   function hook(img) {
     var timer = 0;
     var live = null;
     var lastPointer = 'mouse';
+    var goes = leads(img);
 
     function sleep() {
       clearTimeout(timer);
@@ -59,8 +72,9 @@
         live.addEventListener('pointerleave', function (e) {
           if (e.pointerType === 'mouse') sleep();
         });
-        // A tap on the moving robot stops it (and never follows a link around the logo).
+        // A tap on the moving robot stops it (and follows a link only when it leads to another page).
         live.addEventListener('click', function (e) {
+          if (goes) return;
           e.preventDefault();
           e.stopPropagation();
           sleep();
@@ -86,8 +100,8 @@
       if (e.pointerType === 'mouse' && !live) clearTimeout(timer);
     });
     img.addEventListener('click', function (e) {
-      if (lastPointer === 'mouse') return;
-      e.preventDefault(); // the logo may sit inside a link home; the words next to it still link
+      if (lastPointer === 'mouse' || goes) return;
+      e.preventDefault(); // the logo may sit inside a link to this page; the words next to it still link
       clearTimeout(timer);
       wake(true);
     });

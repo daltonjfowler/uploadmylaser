@@ -212,6 +212,7 @@ button.toplink { background: transparent; font: inherit; font-size: .9rem; curso
 .pagehead .toplink { white-space: nowrap; }
 .pagehead h1 { display: inline-flex; align-items: center; gap: 10px; }
 .pagehead .logo { border-radius: 15px; }
+.pagehead .homelink { display: inline-flex; } /* the teacher page logo goes back to the student page */
 @media (max-width: 640px) { .pagehead .logo { width: 42px; height: 42px; border-radius: 9px; } }
 
 /* ---------- teacher page: the same flow and look as uploadmycode's ---------- */
