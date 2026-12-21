@@ -122,10 +122,11 @@
       <button id="toolCurve" class="tool" data-hint="Curve: click points to draw a smooth curve. Click the first point to close it.">∿<span>Curve</span></button>
       <button id="toolTrim" class="tool" data-hint="Trim (like AutoCAD): click a line to cut away the bit between the lines that cross it. A line nothing crosses goes completely.">✂<span>Trim</span></button>
       <button id="toolFill" class="tool" data-hint="Fill area: click inside a space that lines close in, even lines that only touch. It becomes a new Engrave shape.">🪣<span>Fill area</span></button>
-      <button id="toolShapes" class="tool" data-hint="Shapes: stars, hearts, sports balls, callouts and more.">★<span>Shapes</span></button>
+      <button id="toolShapes" class="tool" data-hint="Shapes: stars, hearts, sports balls, winter holiday and faith symbols, and more.">★<span>Shapes</span></button>
       <button id="toolPicture" class="tool" data-hint="Picture: trace a logo or drawing into outlines (like Image Trace), or engrave a photo.">🖼<span>Picture</span></button>
       <button id="toolBoxMaker" class="tool" data-hint="Box maker: a box with finger joints that press together, sized for your material.">📦<span>Box maker</span></button>
       <button id="toolSnowflake" class="tool" data-hint="Snowflake maker: a six-armed snowflake that cuts out in one piece.">❄️<span>Snowflake</span></button>
+      <button id="toolSnowman" class="tool" data-hint="Snowman maker: a snowman with a hat, stick arms and a carrot nose that cuts out in one piece.">⛄<span>Snowman</span></button>
       <button id="toolPattern" class="tool" data-hint="Pattern: make copies of the selected part or group in rows and columns.">▦<span>Pattern</span></button>
     </aside>
 
@@ -252,7 +253,7 @@
   <div id="libraryDlg" class="gate" hidden>
     <div class="card wide" role="dialog" aria-modal="true" aria-label="Shapes">
       <div class="dlghead"><h2>Shapes</h2><button type="button" id="libClose">Close</button></div>
-      <p class="muted small">Click one to add it, 40 mm across, in the colour picked at the bottom. Resize it with the white squares.</p>
+      <p class="muted small">Click one to add it, in the colour picked at the bottom. Resize it with the white squares. Most come in 40 mm across; the winter holiday and faith shapes (further down) come in bigger, at the smallest size that cuts out in one piece, so make those bigger, not smaller.</p>
       <div id="libGrid"></div>
     </div>
   </div>
@@ -309,6 +310,8 @@
             <li><b>Open</b> starts over with a file. <b>Import</b> adds a file next to what's there. <b>Save</b> keeps your whole design as a <b>.uml</b> file to open again later.</li>
             <li><b>Box maker</b> (left tools) makes a finger-joint box for your material. Measure your board; if the fingers are too tight or loose, change Fit.</li>
             <li><b>Snowflake</b> (left tools) makes a snowflake that cuts out in one piece. Press 🎲 for a new one, or change the sliders: lines never get thinner than your material can take. To change its size, make a new one: shrinking it on the bed makes its lines thinner.</li>
+            <li><b>Snowman</b> (left tools) works the same way: pick a hat, arms, a nose and a scarf, and press 🎲 for surprises. The face and buttons can be cut out as holes or engraved; on a small snowman, holes too small to cut are left off and the maker says so.</li>
+            <li><b>Shapes</b> has <b>winter holiday</b> shapes (Christmas tree, wreath, menorah, dreidel, kinara, diya, lantern and more) and <b>faith symbols</b>. Point at one to see what it is for. Each one cuts out in one piece at the size it comes in; make it bigger, not smaller.</li>
             <li><b>Greek letters</b>: select some text and press <b>Α Β Γ</b> next to it, then click letters to add them. Use a font under <b>Greek</b> (Sans and Serif have them too).</li>
             <li>A name keychain: type your name, then under <b>Selected part</b> tick <b>Cut an outline around it</b> and <b>Keyring hole</b>.</li>
             <li>Cutting out a joined-up (script) name? Tick <b>Weld</b> so the letters join into one shape.</li>
@@ -425,6 +428,32 @@
       <svg id="snowPreview" class="boxprev snowprev" aria-label="The snowflake"></svg>
       <p id="snowInfo" class="small muted"></p>
       <div class="row"><button class="go" id="snowMake">Make the snowflake</button> <button type="button" id="snowCancel">Cancel</button></div>
+    </form>
+  </div>
+
+  <div id="snowmanDlg" class="gate" hidden role="dialog" aria-modal="true" aria-label="Snowman maker">
+    <form id="snowmanForm" class="card wide">
+      <h2>⛄ Snowman maker</h2>
+      <p class="muted small">A snowman that cuts out in one piece. Change anything you like: sticks, hat brims and the carrot never get thinner than your material can take, and everything stays joined on.</p>
+      <div class="row">
+        <button type="button" id="smDice">🎲 New snowman</button>
+        <label>Height <input id="smSize" type="number" min="40" max="400" step="1" value="120"> mm</label>
+      </div>
+      <div class="row">
+        <label>Snowballs <select id="smBalls"><option value="3">3</option><option value="2">2</option></select></label>
+        <label>Hat <select id="smHat"><option value="top">Top hat</option><option value="beanie">Woolly hat</option><option value="none">No hat</option></select></label>
+        <label>Face and buttons <select id="smFace"><option value="holes">Cut out (holes)</option><option value="engrave">Engraved</option><option value="none">None</option></select></label>
+      </div>
+      <div class="row">
+        <label><input id="smArms" type="checkbox" checked> Stick arms</label>
+        <label><input id="smNose" type="checkbox" checked> Carrot nose</label>
+        <label><input id="smScarf" type="checkbox" checked> Scarf</label>
+        <label><input id="smHole" type="checkbox"> Hole for a string</label>
+        <label>Tall ↔ round <input id="smChubby" type="range" min="0" max="1" step="0.1" value="0.4"></label>
+      </div>
+      <svg id="smPreview" class="boxprev snowprev" aria-label="The snowman"></svg>
+      <p id="smInfo" class="small muted"></p>
+      <div class="row"><button class="go" id="smMake">Make the snowman</button> <button type="button" id="smCancel">Cancel</button></div>
     </form>
   </div>
 

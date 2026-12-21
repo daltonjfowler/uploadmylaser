@@ -13,6 +13,7 @@ import { deviceId } from './device';
 import { fromBase64 } from './ruida/swizzle';
 import { choosePort, LaserLink, type PortId } from './serial/laser';
 import { LIBRARY, lineD, pathBBox, smoothD, type PathShape } from './library';
+import { safeMinMm } from './safe-min';
 import { pathSvg, shapeSvg } from './shapes';
 import { pieceSvg, splitPieces, type Line, type Piece, type UngroupDepth } from './ungroup';
 import { nearestShown, trim, type TrimHit, type TrimLine } from './trim';
@@ -308,7 +309,19 @@ function unionBox(boxes: (Box | null)[]): Box | null {
 function newSpot(): { xMm: number; yMm: number } {
   const boxes = parts.map((p) => boxOf(p.id)).filter((b): b is Box => !!b);
   if (!boxes.length) return { xMm: machine.bedWidthMm - 10, yMm: 10 };
-  const last = boxes[boxes.length - 1];
+  // The newest part, with everything lying on it: a shape's inside lines or a snowman's face come in last,
+  // and the next part must clear the whole shape, not just them.
+  const last = [...boxes[boxes.length - 1]] as Box;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const b of boxes) {
+      const touches = b[0] <= last[2] && b[2] >= last[0] && b[1] <= last[3] && b[3] >= last[1];
+      if (touches && (b[0] < last[0] || b[1] < last[1] || b[2] > last[2] || b[3] > last[3])) {
+        last[0] = Math.min(last[0], b[0]); last[1] = Math.min(last[1], b[1]); last[2] = Math.max(last[2], b[2]); last[3] = Math.max(last[3], b[3]);
+        grew = true;
+      }
+    }
+  }
   // Left of the newest part; when that would run off the bed (allowing ~50 mm for the new part),
   // start a new row under everything, back at the right-hand side.
   if (last[0] - 10 - 50 >= 0) return { xMm: round(last[0] - 10), yMm: round(last[1]) };
@@ -412,6 +425,8 @@ function resizeParts(ids: number[], fx: number, fy: number, from: Box, to: Box):
     const nb: Box = [to[0] + (b[0] - from[0]) * kx, to[1] + (b[1] - from[1]) * ky, to[0] + (b[2] - from[0]) * kx, to[1] + (b[3] - from[1]) * ky];
     resizePart(p, fx, fy, nb, false);
   }
+  const thin = moves.map((m) => m.p && snowThinNote(m.p)).find((t) => t);
+  if (thin) warn(thin);
   changed();
   // Browser-drawn parts are already redrawn at their new size; if every part is server-drawn, the
   // live stretch stays on screen until the new geometry arrives.
@@ -829,9 +844,18 @@ function setTool(t: Tool): void {
 
 // ---------- shapes library ----------
 
+// The winter holiday and faith shapes (Dalton 2026-12-21) are drawn by holidays.ts ahead of time
+// (npm run shapes writes holiday-shapes.gen.ts), so the page never runs clipper for them. They load with the
+// dialog the first time it opens and join the list when ready.
+let holidayShapes: PathShape[] | null = null;
+let holidayLoad: Promise<void> | null = null;
+
 $('toolShapes').onclick = () => {
   renderLibrary();
   $('libraryDlg').hidden = false;
+  holidayLoad ??= import('./holiday-shapes.gen')
+    .then((m) => { holidayShapes = m.HOLIDAY_SHAPES; libraryBuilt = false; renderLibrary(); })
+    .catch(() => { holidayLoad = null; libraryBuilt = false; renderLibrary(); });
 };
 $('libClose').onclick = () => { $('libraryDlg').hidden = true; };
 
@@ -840,9 +864,14 @@ function renderLibrary(): void {
   if (libraryBuilt) return;
   libraryBuilt = true;
   const groups = new Map<string, PathShape[]>();
-  for (const sh of LIBRARY) groups.set(sh.group ?? 'Shapes', [...(groups.get(sh.group ?? 'Shapes') ?? []), sh]);
+  for (const sh of [...LIBRARY, ...(holidayShapes ?? [])]) groups.set(sh.group ?? 'Shapes', [...(groups.get(sh.group ?? 'Shapes') ?? []), sh]);
+  const logos = groups.get('Logos');
+  if (logos) { groups.delete('Logos'); groups.set('Logos', logos); } // our own logos last
   const NS = 'http://www.w3.org/2000/svg';
-  $('libGrid').replaceChildren(...[...groups].flatMap(([name, list]) => {
+  const waiting = document.createElement('p');
+  waiting.className = 'small muted';
+  waiting.textContent = holidayLoad ? 'Getting the winter holiday and faith shapes…' : 'The winter holiday and faith shapes did not load. Close this and open Shapes again.';
+  $('libGrid').replaceChildren(...(holidayShapes ? [] : [waiting]), ...[...groups].flatMap(([name, list]) => {
     const h = document.createElement('h3');
     h.textContent = name;
     const grid = document.createElement('div');
@@ -863,6 +892,7 @@ function renderLibrary(): void {
       }
       const label = document.createElement('span');
       label.textContent = sh.label;
+      if (sh.about) b.title = b.dataset.hint = `${sh.label}: ${sh.about}.`;
       b.append(svg, label);
       b.onclick = () => insertLibrary(sh);
       return b;
@@ -878,14 +908,20 @@ function renderLibrary(): void {
 function insertLibrary(sh: PathShape): void {
   $('libraryDlg').hidden = true;
   const vb = pathBBox(sh.d);
-  const k = 40 / Math.max(vb.w, vb.h);
+  const k = Math.min(sh.insertMm ?? 40, machine.bedWidthMm - 20, machine.bedHeightMm - 20) / Math.max(vb.w, vb.h);
   const spot = newSpot();
   const x0 = spot.xMm - vb.w * k;
   const y0 = spot.yMm;
-  const outline: Source = { kind: 'path', name: sh.label, d: sh.d, vb, closed: sh.closed, wMm: round(vb.w * k), hMm: round(vb.h * k), op: sh.engrave ? 'cut' : color };
+  const outline: Source = {
+    kind: 'path', name: sh.label, d: sh.d, vb, closed: sh.closed, wMm: round(vb.w * k), hMm: round(vb.h * k), op: sh.engrave ? 'cut' : color,
+    // made to cut out whole at this size: say so if it is shrunk below the safe line width
+    ...(sh.thinU ? { snow: { thinMm: round(sh.thinU * k, 1), hMm: round(vb.h * k), minMm: safeMinMm(snowThickness()) } } : {}),
+  };
   const layers: [string, OpKind, string][] = [];
   if (sh.engrave) layers.push([sh.engrave, 'engrave', 'filled parts']);
   if (sh.detail) layers.push([sh.detail, 'score', 'lines']);
+  const thinNow = sh.thinU ? snowThinNote({ id: 0, source: outline, ...spot, scale: 1, rotateDeg: 0 }) : null;
+  if (thinNow) setTimeout(() => warn(thinNow), 0);
   if (!layers.length || parts.length + 1 + layers.length > MAX_PARTS) return addPart(outline, spot);
   const a: DesignPart = { id: nextId++, source: outline, ...spot, scale: 1, rotateDeg: 0 };
   const more: DesignPart[] = layers.map(([d, op, what]) => {
@@ -898,7 +934,7 @@ function insertLibrary(sh: PathShape): void {
   });
   parts.push(a, ...more);
   notes = [sh.engrave
-    ? `${sh.label}: the tile is Cut through, the solid parts Engrave and the lines Mark, as three parts that move together. Cut always runs last.`
+    ? `${sh.label}: the outline is Cut through and the solid parts Engrave${sh.detail ? ' and the lines Mark' : ''}, as ${more.length + 1} parts that move together. Cut always runs last.`
     : `${sh.label}: the inside lines are a separate Mark part, so cutting the outline won’t cut along them. Both are selected, so they move together.`];
   changed();
   setGroup([a.id, ...more.map((p) => p.id)]);
@@ -1992,7 +2028,7 @@ function menuItems(name: string): MenuItem[] {
     case 'make': return [
       ['Text', () => $('toolText').click()], ['Box', () => $('toolBox').click()], ['Circle', () => $('toolCircle').click()],
       ['Line', () => $('toolLine').click()], ['Curve', () => $('toolCurve').click()], ['Shapes…', () => $('toolShapes').click()], null,
-      ['Box maker…', () => $('toolBoxMaker').click()], ['Snowflake maker…', () => $('toolSnowflake').click()], ['Trace an image…', () => pickPicture('trace')], ['Engrave a photo…', () => pickPicture('dither')], null,
+      ['Box maker…', () => $('toolBoxMaker').click()], ['Snowflake maker…', () => $('toolSnowflake').click()], ['Snowman maker…', () => $('toolSnowman').click()], ['Trace an image…', () => pickPicture('trace')], ['Engrave a photo…', () => pickPicture('dither')], null,
       ['Pattern (copies in rows)…', () => $('toolPattern').click(), !n],
     ];
     case 'view': return [
@@ -2916,7 +2952,7 @@ function snowThickness(): number | undefined {
 
 function snowSpecFromForm(lib: SnowLib): import('./snowflake').SnowSpec {
   const v = (id: string) => Number($<HTMLInputElement>(id).value);
-  snowMin = lib.safeMinMm(snowThickness());
+  snowMin = safeMinMm(snowThickness());
   return {
     sizeMm: clamp(v('snowSize') || 100, lib.SNOW_LIMITS.minSize, Math.min(lib.SNOW_LIMITS.maxSize, machine.bedHeightMm - 20, machine.bedWidthMm - 20)),
     seed: snowSeed,
@@ -2981,22 +3017,130 @@ $<HTMLFormElement>('snowForm').onsubmit = async (ev) => {
   $('snowDlg').hidden = true;
   addPart({
     kind: 'path', name: 'Snowflake', d: f.d, vb: { x: 0, y: 0, w: f.w, h: f.h }, closed: true, wMm: f.w, hMm: f.h, op: 'cut',
-    snow: { thinMm: f.thinMm, hMm: f.h, minMm: snowMin },
+    snow: { thinMm: f.thinMm, hMm: f.h, minMm: snowMin, maker: 'Snowflake maker' },
   });
   snowSeed = 1 + Math.floor(Math.random() * 1e6); // the next one is new
   warn('Snowflake made. To change its size, make a new one here: shrinking it on the bed makes its lines thinner.', '✓');
 };
 
-/** A snowflake shrunk on the bed has thinner lines than the maker made; say so when they go under the safe width. */
+/** A part made to cut out whole (snowflake, snowman, holiday shape) shrunk on the bed has thinner lines than it
+ *  was made with; say so when they go under the safe width. */
 function snowThinNote(p: DesignPart): string | null {
   const s = p.source;
   if (s.kind !== 'path' || !s.snow || !(s.snow.hMm > 0)) return null;
   const k = Math.min(s.wMm / (s.snow.hMm * (s.vb.w / s.vb.h)), s.hMm / s.snow.hMm);
   const now = Math.round(s.snow.thinMm * k * 10) / 10;
+  const maker = s.snow.maker ?? (s.name === 'Snowflake' ? 'Snowflake maker' : '');
   return now < s.snow.minMm - 0.05
-    ? `This snowflake's thinnest lines are now ${now} mm, under the safe ${s.snow.minMm} mm: it may snap when cut. Make it bigger, or make a new one in the Snowflake maker.`
+    ? `${s.name}: its thinnest lines are now ${now} mm, under the safe ${s.snow.minMm} mm, so it may snap when cut. Make it bigger${maker ? `, or make a new one in the ${maker}` : ''}.`
     : null;
 }
+
+// ---------- snowman maker (Dalton 2026-12-21) ----------
+// web/src/snowman.ts builds it, loaded on first use like the snowflake maker.
+
+type ManLib = typeof import('./snowman');
+let manLib: Promise<ManLib> | null = null;
+let manSeed = 1 + Math.floor(Math.random() * 1e6);
+let manMade: import('./snowman').Snowman | null = null;
+let manMin = 2;
+let manTimer = 0;
+
+function manSpecFromForm(lib: ManLib): import('./snowman').SnowmanSpec {
+  const v = (id: string) => Number($<HTMLInputElement>(id).value);
+  const on = (id: string) => $<HTMLInputElement>(id).checked;
+  manMin = safeMinMm(snowThickness());
+  return {
+    sizeMm: clamp(v('smSize') || 120, lib.SNOWMAN_LIMITS.minSize, Math.min(lib.SNOWMAN_LIMITS.maxSize, machine.bedHeightMm - 20)),
+    seed: manSeed,
+    balls: v('smBalls') === 2 ? 2 : 3,
+    hat: $<HTMLSelectElement>('smHat').value as import('./snowman').HatKind,
+    face: $<HTMLSelectElement>('smFace').value as import('./snowman').FaceKind,
+    arms: on('smArms'),
+    nose: on('smNose'),
+    scarf: on('smScarf'),
+    hole: on('smHole'),
+    chubby: v('smChubby'),
+    minMm: manMin,
+  };
+}
+
+async function drawManPreview(): Promise<void> {
+  const lib = await (manLib ??= import('./snowman'));
+  const m = lib.makeSnowman(manSpecFromForm(lib));
+  manMade = m;
+  const svg = $('smPreview');
+  const pad = Math.max(m.w, m.h) * 0.04;
+  svg.setAttribute('viewBox', `${-pad} ${-pad} ${m.w + 2 * pad} ${m.h + 2 * pad}`);
+  // fixed colours: the preview sits on the light bed colour in Light and Dark alike
+  svg.innerHTML = `<path d="${m.d}" fill="#9cc3ee" fill-rule="evenodd" stroke="#1d4f91" stroke-width="${Math.max(m.w, m.h) / 250}"/>`
+    + (m.engraveD ? `<path d="${m.engraveD}" fill="#2563eb" fill-rule="evenodd"/>` : '');
+  const t = snowThickness();
+  const names: Record<string, string> = { eyes: 'the eyes', smile: 'the smile', buttons: 'the buttons', nose: 'the nose' };
+  const left = m.left.map((w) => names[w] ?? w);
+  $('smInfo').textContent = (m.pieces === 1 ? '✓ Cuts out in one piece. ' : `⚠ This one would come out in ${m.pieces} pieces. Try 🎲. `)
+    + `${round(m.w, 1)} × ${round(m.h, 1)} mm. Thinnest line ${m.thinMm} mm`
+    + (t ? ` (your material is ${t} mm, so nothing goes under ${manMin} mm)` : ` (nothing goes under ${manMin} mm)`)
+    + (left.length ? `. Too small to ${$<HTMLSelectElement>('smFace').value === 'holes' ? 'cut' : 'engrave'} at this size, so left off: ${left.join(', ')}. A taller snowman has room for them` : '')
+    + (m.holes ? `. ${m.holes} ${m.holes === 1 ? 'hole falls' : 'holes fall'} out as scrap` : '')
+    + (m.engraveD ? '. The outline is Cut through and the face Engraved.' : '. Everything is Cut through.');
+  $<HTMLButtonElement>('smMake').disabled = m.pieces !== 1;
+}
+
+function updateManPreview(): void {
+  clearTimeout(manTimer);
+  manTimer = window.setTimeout(() => { void drawManPreview(); }, 60);
+}
+
+$('toolSnowman').onclick = () => {
+  $('smInfo').textContent = 'Drawing…';
+  $('snowmanDlg').hidden = false;
+  void drawManPreview();
+  $('smDice').focus();
+};
+$('smCancel').onclick = () => { $('snowmanDlg').hidden = true; };
+$('snowmanForm').addEventListener('input', updateManPreview);
+$('smDice').onclick = async () => {
+  const lib = await (manLib ??= import('./snowman'));
+  const next = lib.surpriseSnowman(manSpecFromForm(lib));
+  manSeed = next.seed;
+  $<HTMLSelectElement>('smBalls').value = String(next.balls);
+  $<HTMLSelectElement>('smHat').value = next.hat;
+  $<HTMLInputElement>('smArms').checked = next.arms;
+  $<HTMLInputElement>('smNose').checked = next.nose;
+  $<HTMLInputElement>('smScarf').checked = next.scarf;
+  $<HTMLInputElement>('smChubby').value = String(next.chubby);
+  void drawManPreview();
+};
+$<HTMLFormElement>('snowmanForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  await drawManPreview(); // the snowman for exactly what the form says now
+  const m = manMade;
+  if (!m || m.pieces !== 1) return;
+  if (m.w > machine.bedWidthMm - 20 || m.h > machine.bedHeightMm - 20) return warn('That snowman is too big for the laser bed. Make it smaller.');
+  $('snowmanDlg').hidden = true;
+  const outline: Source = {
+    kind: 'path', name: 'Snowman', d: m.d, vb: { x: 0, y: 0, w: m.w, h: m.h }, closed: true, wMm: m.w, hMm: m.h, op: 'cut',
+    snow: { thinMm: m.thinMm, hMm: m.h, minMm: manMin, maker: 'Snowman maker' },
+  };
+  const eb = m.engraveBox;
+  if (!m.engraveD || !eb || parts.length + 2 > MAX_PARTS) addPart(outline);
+  else {
+    // the face as an Engrave part on top, grouped with the outline (like the logos in Shapes)
+    const spot = newSpot();
+    const a: DesignPart = { id: nextId++, source: outline, ...spot, scale: 1, rotateDeg: 0 };
+    const face: DesignPart = {
+      id: nextId++,
+      source: { kind: 'path', name: 'Snowman face', d: m.engraveD, vb: eb, closed: true, wMm: eb.w, hMm: eb.h, op: 'engrave' },
+      xMm: round(spot.xMm - m.w + eb.x + eb.w), yMm: round(spot.yMm + eb.y), scale: 1, rotateDeg: 0,
+    };
+    parts.push(a, face);
+    changed();
+    setGroup([a.id, face.id]);
+  }
+  manSeed = 1 + Math.floor(Math.random() * 1e6); // the next one is new
+  warn(`Snowman made${m.engraveD ? ': the outline is Cut through and the face Engraved, grouped so they move together' : ''}. To change its size, make a new one here: shrinking it on the bed makes its lines thinner.`, '✓');
+};
 
 // ---------- pattern tool ----------
 

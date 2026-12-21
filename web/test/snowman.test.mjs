@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { measure, sharpTurns } from './thin-check.mjs';
+
+const { makeSnowman, surpriseSnowman, SNOWMAN_LIMITS } = await import('../src/snowman.ts');
+
+// SNOW_FULL=1 runs every mix (864 + 200 dice, several minutes); the default is a spread of them.
+const FULL = !!process.env.SNOW_FULL;
+const base = { sizeMm: 120, seed: 1, balls: 3, hat: 'top', arms: true, nose: true, scarf: true, face: 'holes', chubby: 0.4, hole: false, minMm: 3.2 };
+
+/** Cuts out whole: one piece (its own count and the grid's agree), nothing thinner than minMm, no nicks. */
+function assertWhole(spec) {
+  const m = makeSnowman(spec);
+  const what = JSON.stringify(spec);
+  const g = measure(m.d, spec.minMm, { cells: Math.min(2400, Math.ceil(Math.max(m.w, m.h) / 0.12)) });
+  assert.equal(m.pieces, 1, what);
+  assert.equal(g.pieces, 1, what);
+  assert.ok(g.thinOk, `${what} thin part ${g.worstMm.toFixed(2)} mm deep`);
+  assert.equal(sharpTurns(m.d), 0, `${what} needle or hook in the outline`);
+  assert.ok(m.thinMm >= spec.minMm - 0.05, `${what} thinMm ${m.thinMm}`);
+  if (m.engraveD) {
+    assert.equal(spec.face, 'engrave', what);
+    const e = m.engraveBox;
+    assert.ok(e && e.x >= 0 && e.y >= 0 && e.x + e.w <= m.w + 0.01 && e.y + e.h <= m.h + 0.01, `${what} engraving outside the snowman`);
+  }
+  return m;
+}
+
+test('every mix of settings cuts out as one piece with no part too thin', () => {
+  let n = 0;
+  for (const hat of ['top', 'beanie', 'none']) {
+    for (const balls of [3, 2]) {
+      for (const face of ['holes', 'engrave', 'none']) {
+        for (const extras of FULL ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, n % 7]) {
+          for (const [sizeMm, minMm] of FULL ? [[40, 2], [120, 3.2], [220, 6]] : [[40, 3.2], [150, 6]]) {
+            for (const chubby of FULL ? [0, 1] : [(n % 3) / 2]) {
+              const spec = { ...base, hat, balls, face, sizeMm, minMm, chubby, arms: !!(extras & 1), nose: !!(extras & 2), scarf: !!(extras & 4), hole: n % 2 === 0, seed: ++n };
+              const m = assertWhole(spec);
+              assert.ok(m.h > sizeMm * 0.98 && m.h < sizeMm + 0.5, `${JSON.stringify(spec)} h=${m.h}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(n, FULL ? 3 * 2 * 3 * 8 * 3 * 2 : 3 * 2 * 3 * 2 * 2);
+});
+
+test('dice rolls all cut out whole', () => {
+  let s = 11;
+  const random = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < (FULL ? 200 : 12); i++) {
+    assertWhole(surpriseSnowman({ ...base, sizeMm: 40 + Math.floor(random() * 300), minMm: [2, 3.2, 4.5][i % 3], face: ['holes', 'engrave', 'none'][i % 3], hole: i % 2 === 0 }, random));
+  }
+});
+
+test('a normal snowman has its whole face; a tiny one leaves off what will not fit, and says so', () => {
+  const big = makeSnowman(base);
+  assert.deepEqual(big.left, []);
+  assert.ok(big.holes >= 2 + 1 + 3, String(big.holes)); // eyes, the smile slot, three buttons
+  const engraved = makeSnowman({ ...base, face: 'engrave' });
+  assert.deepEqual(engraved.left, []);
+  assert.equal(engraved.holes, 0);
+  assert.ok(engraved.engraveD.length > 0);
+  const tiny = makeSnowman({ ...base, sizeMm: 40 });
+  assert.ok(tiny.left.includes('eyes'), tiny.left.join());
+  assert.equal(makeSnowman({ ...base, face: 'none' }).holes, 0);
+});
+
+test('the string hole is a real hole', () => {
+  const m = makeSnowman({ ...base, face: 'none', hole: true });
+  assert.equal(m.holes, 1);
+});
+
+test('the same seed gives the same snowman, another seed another one', () => {
+  assert.equal(makeSnowman(base).d, makeSnowman({ ...base }).d);
+  assert.notEqual(makeSnowman(base).d, makeSnowman({ ...base, seed: 2 }).d);
+});
+
+test('sizes are kept inside the limits, and the path is a sane size', () => {
+  assert.ok(Math.abs(makeSnowman({ ...base, sizeMm: 5 }).h - SNOWMAN_LIMITS.minSize) < 0.5);
+  assert.ok(Math.abs(makeSnowman({ ...base, sizeMm: 9000 }).h - SNOWMAN_LIMITS.maxSize) < 0.5);
+  const big = makeSnowman({ ...base, sizeMm: 400, hat: 'beanie', hole: true });
+  assert.ok(big.points < 40000, String(big.points));
+  assert.match(big.d, /^M[\d. L]+Z(M[\d. L]+Z)*$/);
+});

@@ -31,6 +31,12 @@ anything not marked verified there as a guess.
   starting inside its parent, gaps under ~1.2 mm filled, points rounded, clipper's needles/hooks dropped.
   `web/test/snowflake.test.mjs` checks pieces, thin parts (its own grid check, `thin-check.mjs`) and needles;
   `SNOW_FULL=1` runs every mix (740 cases, minutes). Run it after any change to the generator.
+- Snowman maker and holiday/faith shapes (Dalton 2026-12-21): same one-piece rules. Shared clipper helpers live in
+  `web/src/clip.ts`. `snowman.ts`: a face hole is only cut with `minMm` of snow all round it, else it is left off
+  and the maker says so (`left`). `holidays.ts` draws the Shapes-library holiday and faith shapes, each safe at
+  3.2 mm at its `insertMm`; the page loads the prebuilt `holiday-shapes.gen.ts` (no clipper at runtime). After
+  changing `holidays.ts`, run `npm run shapes` (a test fails if the file is stale). Tests: `snowman.test.mjs`,
+  `holidays.test.mjs` (`SNOW_FULL=1` for every snowman mix).
 - Greek letters (2026-12-21): `GREEK_FONTS` / `GREEK_LETTERS` in `shared/contracts.ts`; the Α Β Γ buttons switch a
   font with no Greek to the first Greek font. `container/tests/test_fonts.py` checks every Greek font has every letter.
 - A design is a list of **parts** (file or text). Each part's placement puts its **top-right corner** at

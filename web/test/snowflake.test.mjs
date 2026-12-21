@@ -1,27 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loopsOf, measure } from './thin-check.mjs';
+import { measure, sharpTurns } from './thin-check.mjs';
 
 const { makeSnowflake, safeMinMm, surpriseSpec, SNOW_LIMITS } = await import('../src/snowflake.ts');
 
 // SNOW_FULL=1 runs every mix (540 + 200 dice, a few minutes); the default is a spread of them.
 const FULL = !!process.env.SNOW_FULL;
 const base = { sizeMm: 100, seed: 1, branches: 2, length: 0.5, chunky: 0.3, tips: 'round', center: 'hex', hole: false, minMm: 3 };
-
-/** Points where the outline turns nearly right round (a needle or hook the laser would trace as a nick).
- *  Rounded corners turn a little at a time, so a real design has none. */
-function sharpTurns(d) {
-  let n = 0;
-  for (const l of loopsOf(d)) {
-    for (let i = 0; i < l.length; i++) {
-      const a = l[(i - 1 + l.length) % l.length], b = l[i], c = l[(i + 1) % l.length];
-      const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
-      const lu = Math.hypot(...u), lv = Math.hypot(...v);
-      if (lu && lv && (u[0] * v[0] + u[1] * v[1]) / (lu * lv) < -0.9) n++;
-    }
-  }
-  return n;
-}
 
 /** Cuts out whole: one piece (its own count and the grid's agree) and nothing thinner than minMm. */
 function assertWhole(spec) {

@@ -9,8 +9,10 @@
 //     measures every mix of settings on a fine grid (its own check, not clipper) for parts too thin.
 // Geometry is joined with clipper-lib in whole micrometres.
 
-import ClipperLib from 'clipper-lib';
-import type { Path, Paths, PolyNode } from 'clipper-lib';
+import { add, band, boxOf, circle, difference, loopsD, paths, polygon, rng, safeMinMm, smooth, tidy, U, union } from './clip.ts';
+import type { Paths, Pt } from './clip.ts';
+
+export { safeMinMm };
 
 export type SnowTips = 'round' | 'plate' | 'arrow';
 export type SnowCenter = 'hex' | 'star' | 'ring';
@@ -50,36 +52,11 @@ export interface Flake {
   points: number;
 }
 
-const U = 1000; // micrometres per mm
 const SQ3 = Math.sqrt(3);
-const ARC = 0.06 * U; // curve accuracy: finer than the laser beam, coarse enough to stay quick on a Chromebook
-
-/** The thinnest line that holds together for a material this thick, mm. */
-export function safeMinMm(thicknessMm: number | undefined): number {
-  const t = Number.isFinite(thicknessMm) ? (thicknessMm as number) : 3;
-  return Math.round(Math.max(2, t) * 10) / 10;
-}
 
 export const SNOW_LIMITS = { minSize: 40, maxSize: 400, maxBranches: 4 } as const;
 
-/** A small fast seeded random number source (mulberry32). */
-function rng(seed: number): () => number {
-  let a = (seed >>> 0) || 1;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type Pt = [number, number];
 interface Stroke { pts: Pt[]; w: number }
-
-const ip = ([x, y]: Pt): { X: number; Y: number } => ({ X: Math.round(x * U), Y: Math.round(y * U) });
-const rot = ([x, y]: Pt, a: number): Pt => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-const add = (a: Pt, b: Pt, k = 1): Pt => [a[0] + b[0] * k, a[1] + b[1] * k];
 
 /** How far from `from` along unit `dir` before the point is `r` from the middle. */
 function reach(from: Pt, dir: Pt, r: number): number {
@@ -88,52 +65,6 @@ function reach(from: Pt, dir: Pt, r: number): number {
   const disc = b * b - c;
   return disc <= 0 ? 0 : Math.max(0, -b + Math.sqrt(disc));
 }
-
-function polygon(n: number, r: number, turn: number, at: Pt = [0, 0]): Pt[] {
-  return Array.from({ length: n }, (_, i) => add(at, rot([0, r], turn + (i * 2 * Math.PI) / n)));
-}
-
-function circle(r: number, at: Pt): Pt[] {
-  return polygon(Math.max(24, Math.ceil((2 * Math.PI * r) / 0.4)), r, 0, at);
-}
-
-function union(subject: Paths, clip: Paths = []): Paths {
-  const c = new ClipperLib.Clipper();
-  c.AddPaths(subject, ClipperLib.PolyType.ptSubject, true);
-  if (clip.length) c.AddPaths(clip, ClipperLib.PolyType.ptClip, true);
-  const out: Paths = [];
-  c.Execute(ClipperLib.ClipType.ctUnion, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
-  return out;
-}
-
-function difference(subject: Paths, clip: Paths): Paths {
-  const c = new ClipperLib.Clipper();
-  c.AddPaths(subject, ClipperLib.PolyType.ptSubject, true);
-  c.AddPaths(clip, ClipperLib.PolyType.ptClip, true);
-  const out: Paths = [];
-  c.Execute(ClipperLib.ClipType.ctDifference, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
-  return out;
-}
-
-/** Grow (delta > 0) or shrink a filled shape by delta micrometres, with round corners. */
-function grow(paths: Paths, delta: number): Paths {
-  const co = new ClipperLib.ClipperOffset(2, ARC);
-  co.AddPaths(paths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
-  const out: Paths = [];
-  co.Execute(out, delta);
-  return out;
-}
-
-function tree(paths: Paths): PolyNode {
-  const c = new ClipperLib.Clipper();
-  c.AddPaths(paths, ClipperLib.PolyType.ptSubject, true);
-  const t = new ClipperLib.PolyTree();
-  c.Execute(ClipperLib.ClipType.ctUnion, t, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
-  return t;
-}
-
-/** Every input outline wound the same way, so overlaps add up instead of cancelling out. */
-const positive = (p: Paths) => p.map((q) => (ClipperLib.Clipper.Area(q) < 0 ? q.slice().reverse() : q));
 
 /** One arm pointing up (+y), right half only; the left half is its mirror. Also the arm's filled shapes. */
 function arm(spec: SnowSpec, R: number, w: number, inner: number, random: () => number): { strokes: Stroke[]; fills: Pt[][] } {
@@ -178,31 +109,6 @@ function arm(spec: SnowSpec, R: number, w: number, inner: number, random: () => 
   return { strokes, fills };
 }
 
-/** Clipper's round corners can leave a tiny hook (the outline doubles back a hair and carries on) or a
- *  needle (out and straight back, no width). The design never has a real point that sharp: outer corners
- *  are rounded to at least 0.9 mm and slits that narrow are filled in. So drop any point where the line
- *  turns right round (a needle), or nearly round with a leg under 0.3 mm (a hook), and points closer
- *  than 5 micrometres. The laser would only trace them as pointless nicks. */
-function dropHooks(path: Path): Path {
-  // on the 0.01 mm grid the SVG is written in, so rounding cannot make a new hook afterwards
-  const p = path.map((q) => ({ X: Math.round(q.X / 10) * 10, Y: Math.round(q.Y / 10) * 10 }));
-  for (let changed = true; changed && p.length > 3;) {
-    changed = false;
-    for (let i = 0; i < p.length && p.length > 3; i++) {
-      const a = p[(i - 1 + p.length) % p.length], b = p[i], c = p[(i + 1) % p.length];
-      const ux = b.X - a.X, uy = b.Y - a.Y, vx = c.X - b.X, vy = c.Y - b.Y;
-      const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
-      const cos = (ux * vx + uy * vy) / (lu * lv);
-      if (lu < 5 || cos < -0.98 || (Math.min(lu, lv) < 0.3 * U && cos < -0.9)) {
-        p.splice(i, 1);
-        changed = true;
-        i--;
-      }
-    }
-  }
-  return p;
-}
-
 export function makeSnowflake(input: SnowSpec): Flake {
   const spec: SnowSpec = {
     ...input,
@@ -235,15 +141,9 @@ export function makeSnowflake(input: SnowSpec): Flake {
   const one = arm(spec, R, w, inner, random);
   const bands: Paths = [];
   for (const st of one.strokes) {
-    for (const pts of [st.pts, st.pts.map(([x, y]): Pt => [-x, y])]) {
-      const out: Paths = [];
-      const c = new ClipperLib.ClipperOffset(2, ARC);
-      c.AddPath(pts.map(ip), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etOpenRound);
-      c.Execute(out, (st.w / 2) * U);
-      bands.push(...positive(out));
-    }
+    for (const pts of [st.pts, st.pts.map(([x, y]): Pt => [-x, y])]) bands.push(...band(pts, st.w));
   }
-  const armShape = union(bands, positive(one.fills.map((f) => f.map(ip))));
+  const armShape = union(bands, paths(one.fills));
   const turned: Paths = [];
   for (let k = 0; k < 6; k++) {
     const a = (k * Math.PI) / 3;
@@ -255,36 +155,20 @@ export function makeSnowflake(input: SnowSpec): Flake {
   const ringR = hr + Math.max(spec.minMm, 2.5);
   const holeAt: Pt = [0, R - ringR];
   if (spec.hole) fills.push(circle(ringR, holeAt));
-  let shape = union(turned, positive(fills.map((f) => f.map(ip))));
-  if (holesToCut.length) shape = difference(shape, holesToCut.map((h) => h.map(ip)));
+  let shape = union(turned, paths(fills));
+  if (holesToCut.length) shape = difference(shape, paths(holesToCut));
   // fill gaps thinner than about a laser line, then round every sharp point (opening: shrink then grow)
-  const gap = 0.6 * U;
-  shape = grow(grow(shape, gap), -gap);
-  const round = 0.45 * spec.minMm * U;
-  shape = grow(grow(shape, -round), round);
-  if (spec.hole) shape = difference(shape, [circle(hr, holeAt).map(ip)]);
+  shape = smooth(shape, 0.6 * U, 0.45 * spec.minMm * U);
+  if (spec.hole) shape = difference(shape, paths([circle(hr, holeAt)]));
 
   // tidy: drop specks of holes (they would only char), then count pieces
-  const minHole = Math.PI * U ** 2; // under about 2 mm across
-  const keep: Paths = [];
-  let pieces = 0;
-  let holes = 0;
-  for (const outer of tree(shape).Childs()) {
-    pieces++;
-    keep.push(dropHooks(outer.Contour()));
-    for (const h of outer.Childs()) {
-      if (Math.abs(ClipperLib.Clipper.Area(h.Contour())) >= minHole) { keep.push(dropHooks(h.Contour())); holes++; }
-    }
-  }
-
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of keep) for (const q of p) { x0 = Math.min(x0, q.X); x1 = Math.max(x1, q.X); y0 = Math.min(y0, q.Y); y1 = Math.max(y1, q.Y); }
-  const f = (v: number) => String(Math.round(v / 10) / 100);
-  const d = keep.map((p) => 'M' + p.map((q) => `${f(q.X - x0)} ${f(y1 - q.Y)}`).join('L') + 'Z').join('');
+  const { loops: keep, pieces, holes } = tidy(shape);
+  const box = boxOf(keep);
+  const d = loopsD(keep, box);
   return {
     d,
-    w: Math.round((x1 - x0) / 10) / 100,
-    h: Math.round((y1 - y0) / 10) / 100,
+    w: Math.round((box.x1 - box.x0) / 10) / 100,
+    h: Math.round((box.y1 - box.y0) / 10) / 100,
     pieces,
     holes,
     lineMm: Math.round(w * 10) / 10,

@@ -11,6 +11,21 @@ export function loopsOf(d) {
   return d.split('Z').filter((s) => s.trim()).map((s) => s.replace(/^M/, '').split('L').map((xy) => xy.trim().split(/\s+/).map(Number)));
 }
 
+/** Points where the outline turns nearly right round (a needle or hook the laser would trace as a nick).
+ *  Rounded corners turn a little at a time, so a real design has none. */
+export function sharpTurns(d) {
+  let n = 0;
+  for (const l of loopsOf(d)) {
+    for (let i = 0; i < l.length; i++) {
+      const a = l[(i - 1 + l.length) % l.length], b = l[i], c = l[(i + 1) % l.length];
+      const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+      const lu = Math.hypot(...u), lv = Math.hypot(...v);
+      if (lu && lv && (u[0] * v[0] + u[1] * v[1]) / (lu * lv) < -0.9) n++;
+    }
+  }
+  return n;
+}
+
 /** Even-odd fill of the loops on a grid of `res` mm cells, centre sampling. */
 function raster(loops, res, pad) {
   const xs = loops.flat().map((p) => p[0]), ys = loops.flat().map((p) => p[1]);

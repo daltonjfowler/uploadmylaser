@@ -3,8 +3,13 @@
 
 /** `detail` is inside lines (seams, panels), added as a second part in Mark so cutting the outline
  *  never cuts along them. `engrave`: filled areas, added as an Engrave part; a shape with one always
- *  cuts its outline (the logos). */
-export interface PathShape { id: string; label: string; d: string; closed: boolean; detail?: string; engrave?: string; group?: string }
+ *  cuts its outline (the logos). The holiday shapes (holidays.ts) also carry what they are for (`about`),
+ *  the size they are added at (`insertMm`, long side; 40 when missing), their thinnest line in design
+ *  units (`thinU`) and how many pieces they cut out in (`pieces`, always 1). */
+export interface PathShape {
+  id: string; label: string; d: string; closed: boolean; detail?: string; engrave?: string; group?: string;
+  about?: string; insertMm?: number; thinU?: number; pieces?: number;
+}
 
 type Pt = [number, number];
 

@@ -5865,7 +5865,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-clipper-lib 6.4.2 (https://sourceforge.net/projects/jsclipper/): joins the Snowflake maker's lines into one outline.
+clipper-lib 6.4.2 (https://sourceforge.net/projects/jsclipper/): joins the Snowflake and Snowman makers' lines, and the holiday shapes, into one outline.
 Clipper: Copyright Angus Johnson 2010-2017. JavaScript translation by Timo.
 
 Boost Software License - Version 1.0 - August 17th, 2003

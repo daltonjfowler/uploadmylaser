@@ -19,8 +19,9 @@ export type Source =
   /** Library shapes and the Line/Curve tools: an SVG path stretched from its bounds `vb` to wMm x hMm. */
   /** box: a Box maker panel; resizing it would break its finger joints */
   | { kind: 'path'; name: string; d: string; vb: ViewBox; closed: boolean; wMm: number; hMm: number; op: OpKind; box?: true;
-      /** a Snowflake maker part: its thinnest line and height when made, and the safe minimum then */
-      snow?: { thinMm: number; hMm: number; minMm: number } };
+      /** a part made to cut out whole (Snowflake and Snowman makers, holiday shapes): its thinnest line and
+       *  height when made, the safe minimum then, and the maker that can make a new one */
+      snow?: { thinMm: number; hMm: number; minMm: number; maker?: string } };
 /** groupId: parts grouped with the Group button select and move together */
 export interface DesignPart extends Placement, PartExtras { id: number; source: Source; groupId?: number }
 
