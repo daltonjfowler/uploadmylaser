@@ -26,6 +26,13 @@ anything not marked verified there as a guess.
 - Keeping a design (Dalton 2026-12-05): autosave goes to localStorage AND IndexedDB (newest `savedAt` wins),
   and both the IndexedDB copy and .uml files carry `kept` (`web/src/keep.ts`): the server's last drawing per part
   and each file's colour list, so a new tab with no class phrase still shows the real colours and layers.
+- Snowflake maker (Dalton 2026-12-21): `web/src/snowflake.ts` (clipper-lib, loaded on first use) must cut out in
+  ONE piece: every line at least `safeMinMm(material thickness)` wide (2 mm or the thickness), every branch
+  starting inside its parent, gaps under ~1.2 mm filled, points rounded, clipper's needles/hooks dropped.
+  `web/test/snowflake.test.mjs` checks pieces, thin parts (its own grid check, `thin-check.mjs`) and needles;
+  `SNOW_FULL=1` runs every mix (740 cases, minutes). Run it after any change to the generator.
+- Greek letters (2026-12-21): `GREEK_FONTS` / `GREEK_LETTERS` in `shared/contracts.ts`; the Α Β Γ buttons switch a
+  font with no Greek to the first Greek font. `container/tests/test_fonts.py` checks every Greek font has every letter.
 - A design is a list of **parts** (file or text). Each part's placement puts its **top-right corner** at
   (xMm, yMm) after scale/rotate. Files go as multipart `file0..fileN`, matched by `fileIndex`.
 

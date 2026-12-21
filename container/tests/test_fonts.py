@@ -52,3 +52,37 @@ def test_every_font_draws_closed_letters(font):
     ys = [y for it in items for _, y in it.pts]
     assert 15 < max(ys) - min(ys) < 60, (font, max(ys) - min(ys))  # 20 mm capitals, plus a descender
     assert not any("isn't available" in x or "has no" in x for x in w), (font, list(w))
+
+
+GREEK = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψω"
+
+
+def greek_ids() -> list[str]:
+    line = CONTRACTS.read_text(encoding="utf-8").split("export const GREEK_FONTS", 1)[1].split(";", 1)[0]
+    return re.findall(r"'([a-z0-9-]+)'", line)
+
+
+def test_greek_buttons_match_the_contract():
+    text = CONTRACTS.read_text(encoding="utf-8")
+    assert f"upper: '{GREEK[:24]}', lower: '{GREEK[24:]}'" in text
+
+
+@pytest.mark.parametrize("font", greek_ids())
+def test_greek_fonts_have_every_greek_letter(font):
+    assert font in text_import.FONTS, font
+    if not os.path.exists(text_import.FONTS[font]):
+        pytest.skip("fonts are installed in the container image")
+    cmap = text_import._font(font).getBestCmap()
+    assert [ch for ch in GREEK if ord(ch) not in cmap] == [], font
+    w = ImportWarnings()
+    items = text_import.import_text(TextSpec(value="ΑΒΓ Σπ", font=font, height_mm=20, op="engrave"), w)
+    assert items and all(it.closed for it in items) and not list(w), (font, list(w))
+
+
+def test_missing_letters_give_one_note_that_points_to_greek():
+    if not os.path.exists(text_import.FONTS["block"]):
+        pytest.skip("fonts are installed in the container image")
+    w = ImportWarnings()
+    text_import.import_text(TextSpec(value="ΑΒΓ ΑΒΓ", font="block", height_mm=20, op="engrave"), w)
+    notes = [x for x in w if "has no" in x]
+    assert notes == ["The font has no Α Β Γ, so they were skipped. Pick a font under Greek."], list(w)

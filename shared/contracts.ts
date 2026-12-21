@@ -133,8 +133,8 @@ export const MAX_PHRASE_LENGTH = 64;
  *  file is in container/Dockerfile. `css` is the Google Fonts family, self-hosted from Fontsource in
  *  web/src/fonts.ts to preview the font in the picker. `group` is the picker's heading. */
 export const TEXT_FONTS = [
-  { id: 'sans', group: 'Basic', label: 'Sans', css: 'DejaVu Sans, Verdana, sans-serif', tip: '' },
-  { id: 'serif', group: 'Basic', label: 'Serif', css: 'DejaVu Serif, Georgia, serif', tip: '' },
+  { id: 'sans', group: 'Basic', label: 'Sans', css: 'DejaVu Sans, Verdana, sans-serif', tip: 'Has Greek letters too (Α Β Γ).' },
+  { id: 'serif', group: 'Basic', label: 'Serif', css: 'DejaVu Serif, Georgia, serif', tip: 'Has Greek letters too (Α Β Γ).' },
   { id: 'block', group: 'Bold', label: 'Block', css: 'Anton', tip: 'Tall and bold. Great for names.' },
   { id: 'chunky', group: 'Bold', label: 'Chunky', css: 'Bungee', tip: 'Wide letters, easy to engrave.' },
   { id: 'marker', group: 'Handwriting', label: 'Marker', css: 'Permanent Marker', tip: 'Engrave it, don\'t cut it out.' },
@@ -181,5 +181,16 @@ export const TEXT_FONTS = [
   { id: 'saira-stencil', group: 'Stencil', label: 'Saira Stencil', css: 'Saira Stencil One', tip: 'Modern stencil. Great for Cut through.' },
   { id: 'stardos', group: 'Stencil', label: 'Stardos Stencil', css: 'Stardos Stencil', tip: 'Classic crate stencil. Great for Cut through.' },
   { id: 'wallpoet', group: 'Stencil', label: 'Wallpoet', css: 'Wallpoet', tip: 'Street stencil. Great for Cut through.' },
+  // Greek (Dalton 2026-12-21): fonts that have every Greek letter, capitals and small. Most fonts above have none.
+  { id: 'greek-block', group: 'Greek', label: 'Fira Sans Black', css: 'Fira Sans', tip: 'Bold Greek letters (Α Β Γ), like a club or team shirt.' },
+  { id: 'greek-round', group: 'Greek', label: 'Ubuntu Bold', css: 'Ubuntu', tip: 'Round, friendly Greek letters.' },
+  { id: 'greek-tech', group: 'Greek', label: 'Play Bold', css: 'Play', tip: 'Square, techy Greek letters.' },
+  { id: 'greek-serif', group: 'Greek', label: 'Cardo Bold', css: 'Cardo', tip: 'Book letters with Greek, good for math and science (π Σ Ω).' },
+  { id: 'greek-classic', group: 'Greek', label: 'GFS Didot', css: 'GFS Didot', tip: 'Classic Greek book letters. Thin: engrave it.' },
 ] as const;
 export type TextFontId = (typeof TEXT_FONTS)[number]['id'];
+/** Fonts with the whole Greek alphabet (container/tests/test_fonts.py checks each one). The Greek letter
+ *  buttons switch to the first one when the chosen font has no Greek. */
+export const GREEK_FONTS: readonly TextFontId[] = ['greek-block', 'greek-round', 'greek-tech', 'greek-serif', 'greek-classic', 'sans', 'serif'];
+/** The letters on the Greek buttons: capitals, then small letters (with the final sigma). */
+export const GREEK_LETTERS = { upper: 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ', lower: 'αβγδεζηθικλμνξοπρσςτυφχψω' } as const;

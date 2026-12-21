@@ -100,6 +100,7 @@
       </span>
       <span id="textControls" hidden>
         <textarea id="textValue" rows="1" maxlength="120" placeholder="Your name" data-hint="Type your text. Press Enter for a new line (up to 4 lines)."></textarea>
+        <button id="greekBtn" type="button" class="greekbtn" aria-expanded="false" aria-controls="greekPad" data-hint="Greek letters: click one to add it to your text. Use a font under Greek.">Α Β Γ</button>
         <select id="textFont" data-hint="Pick a font. The Stencil fonts are best for Cut through."></select>
         <label data-hint="How tall the capital letters are.">Letters <input id="textH" type="number" min="0.1" step="0.1"> <span class="u">mm</span></label>
       </span>
@@ -124,6 +125,7 @@
       <button id="toolShapes" class="tool" data-hint="Shapes: stars, hearts, sports balls, callouts and more.">★<span>Shapes</span></button>
       <button id="toolPicture" class="tool" data-hint="Picture: trace a logo or drawing into outlines (like Image Trace), or engrave a photo.">🖼<span>Picture</span></button>
       <button id="toolBoxMaker" class="tool" data-hint="Box maker: a box with finger joints that press together, sized for your material.">📦<span>Box maker</span></button>
+      <button id="toolSnowflake" class="tool" data-hint="Snowflake maker: a six-armed snowflake that cuts out in one piece.">❄️<span>Snowflake</span></button>
       <button id="toolPattern" class="tool" data-hint="Pattern: make copies of the selected part or group in rows and columns.">▦<span>Pattern</span></button>
     </aside>
 
@@ -131,6 +133,7 @@
       <canvas id="ws" aria-label="Laser bed"></canvas>
       <div id="toast" class="toast" role="alert" hidden><span id="toastText"></span><button type="button" id="toastX" class="toastx" aria-label="Close this message">✕</button></div>
       <div id="ctxmenu" class="ctxmenu" role="menu" hidden></div>
+      <div id="greekPad" class="greekpad" role="group" aria-label="Greek letters" hidden></div>
       <div id="busy" class="busy" role="status" hidden><span class="spin" aria-hidden="true"></span><span id="busyText">Updating the laser lines…</span></div>
       <div id="dimBox" class="dimbox" hidden>
         <label><span id="dimLabel">Width</span> <input id="dimEdit" type="text" inputmode="decimal" autocomplete="off"> <span class="u">mm</span></label>
@@ -305,6 +308,8 @@
             <li>The <b>File, Edit, Arrange, Make</b> and <b>View</b> menus at the top hold every command; right-click the bed for the common ones.</li>
             <li><b>Open</b> starts over with a file. <b>Import</b> adds a file next to what's there. <b>Save</b> keeps your whole design as a <b>.uml</b> file to open again later.</li>
             <li><b>Box maker</b> (left tools) makes a finger-joint box for your material. Measure your board; if the fingers are too tight or loose, change Fit.</li>
+            <li><b>Snowflake</b> (left tools) makes a snowflake that cuts out in one piece. Press 🎲 for a new one, or change the sliders: lines never get thinner than your material can take. To change its size, make a new one: shrinking it on the bed makes its lines thinner.</li>
+            <li><b>Greek letters</b>: select some text and press <b>Α Β Γ</b> next to it, then click letters to add them. Use a font under <b>Greek</b> (Sans and Serif have them too).</li>
             <li>A name keychain: type your name, then under <b>Selected part</b> tick <b>Cut an outline around it</b> and <b>Keyring hole</b>.</li>
             <li>Cutting out a joined-up (script) name? Tick <b>Weld</b> so the letters join into one shape.</li>
             <li><b>Mirror</b> flips a design, for engraving the back of glass or acrylic. <b>Align</b> lines up several parts.</li>
@@ -396,6 +401,30 @@
       <p id="boxInfo" class="small muted"></p>
       <p class="small muted">Tip: measure your board with a ruler. If the fingers are too tight or too loose, change Fit and cut a small test box.</p>
       <div class="row"><button class="go">Make the box</button> <button type="button" id="boxCancel">Cancel</button></div>
+    </form>
+  </div>
+
+  <div id="snowDlg" class="gate" hidden role="dialog" aria-modal="true" aria-label="Snowflake maker">
+    <form id="snowForm" class="card wide">
+      <h2>❄️ Snowflake maker</h2>
+      <p class="muted small">A six-armed snowflake that cuts out in one piece. Change anything you like: lines never get thinner than your material can take, and every branch stays joined on.</p>
+      <div class="row">
+        <button type="button" id="snowDice">🎲 New snowflake</button>
+        <label>Size (tip to tip) <input id="snowSize" type="number" min="40" max="400" step="1" value="100"> mm</label>
+      </div>
+      <div class="row">
+        <label>Branches <input id="snowBranches" type="range" min="0" max="4" step="1" value="2"></label>
+        <label>Branch length <input id="snowLength" type="range" min="0" max="1" step="0.1" value="0.5"></label>
+        <label>Thin ↔ chunky <input id="snowChunky" type="range" min="0" max="1" step="0.1" value="0.3"></label>
+      </div>
+      <div class="row">
+        <label>Tips <select id="snowTips"><option value="round">Round</option><option value="plate">Plates</option><option value="arrow">Arrows</option></select></label>
+        <label>Middle <select id="snowCenter"><option value="hex">Hexagon</option><option value="star">Star</option><option value="ring">Ring</option></select></label>
+        <label><input id="snowHole" type="checkbox"> Hole for a string</label>
+      </div>
+      <svg id="snowPreview" class="boxprev snowprev" aria-label="The snowflake"></svg>
+      <p id="snowInfo" class="small muted"></p>
+      <div class="row"><button class="go" id="snowMake">Make the snowflake</button> <button type="button" id="snowCancel">Cancel</button></div>
     </form>
   </div>
 

@@ -64,6 +64,12 @@ FONTS = {
     "saira-stencil": f"{_UML}/SairaStencilOne-Regular.ttf",
     "stardos": f"{_UML}/StardosStencil-Bold.ttf",
     "wallpoet": f"{_UML}/Wallpoet-Regular.ttf",
+    # Greek (shared/contracts.ts GREEK_FONTS; tests/test_fonts.py checks every Greek letter is there)
+    "greek-block": f"{_UML}/FiraSans-Black.ttf",
+    "greek-round": f"{_UML}/Ubuntu-Bold.ttf",
+    "greek-tech": f"{_UML}/Play-Bold.ttf",
+    "greek-serif": f"{_UML}/Cardo-Bold.ttf",
+    "greek-classic": f"{_UML}/GFSDidot-Regular.ttf",
 }
 # Joined-up, thin or rough letters: cutting them out gives messy, fragile parts.
 CUT_UNFRIENDLY = {
@@ -118,6 +124,7 @@ def import_text(spec: TextSpec, warnings: ImportWarnings, tol_mm: float = 0.05, 
     width = lambda ln: sum(hmtx[cmap[ord(ch)]][0] for ch in ln if ord(ch) in cmap)  # noqa: E731
     widest = max(width(ln) for ln in lines)
     items: list[Item] = []
+    missing: list[str] = []
     gi = 0
     for li, line in enumerate(lines):
         pen_x = (widest - width(line)) / 2  # each line centred, like a sign
@@ -126,7 +133,8 @@ def import_text(spec: TextSpec, warnings: ImportWarnings, tol_mm: float = 0.05, 
             gi += 1
             gname = cmap.get(ord(ch))
             if gname is None:
-                warnings.add(f"The font has no '{ch}', so it was skipped.")
+                if not ch.isspace() and ch not in missing:
+                    missing.append(ch)
                 continue
             pen = SVGPathPen(glyphs)
             glyphs[gname].draw(pen)
@@ -137,4 +145,9 @@ def import_text(spec: TextSpec, warnings: ImportWarnings, tol_mm: float = 0.05, 
                     # one group per letter, so overlapping script letters fill as a union instead of cancelling out
                     items.append(Item("text", spec.op, mm, closed, group=gi))
             pen_x += hmtx[gname][0]
+    if missing:  # one note for all of them, not one per letter
+        shown = " ".join(missing[:8]) + (" …" if len(missing) > 8 else "")
+        greek = any(0x370 <= ord(ch) <= 0x3FF for ch in missing)  # the Greek block
+        warnings.add(f"The font has no {shown}, so {'it was' if len(missing) == 1 else 'they were'} skipped."
+                     + (" Pick a font under Greek." if greek else ""))
     return items

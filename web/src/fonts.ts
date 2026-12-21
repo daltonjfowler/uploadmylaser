@@ -47,3 +47,14 @@ import '@fontsource/black-ops-one/latin-400.css';
 import '@fontsource/saira-stencil-one/latin-400.css';
 import '@fontsource/stardos-stencil/latin-700.css';
 import '@fontsource/wallpoet/latin-400.css';
+// Greek fonts: the Greek and Latin files of the one weight the container draws (any weight asked for uses it).
+import '@fontsource/fira-sans/greek-900.css';
+import '@fontsource/fira-sans/latin-900.css';
+import '@fontsource/ubuntu/greek-700.css';
+import '@fontsource/ubuntu/latin-700.css';
+import '@fontsource/play/greek-700.css';
+import '@fontsource/play/latin-700.css';
+import '@fontsource/cardo/greek-700.css';
+import '@fontsource/cardo/latin-700.css';
+import '@fontsource/gfs-didot/greek-400.css';
+import '@fontsource/gfs-didot/latin-400.css';

@@ -78,6 +78,11 @@ ADD ${GF}/ofl/anton/Anton-Regular.ttf \
     ${GF}/ofl/sairastencilone/SairaStencilOne-Regular.ttf \
     ${GF}/ofl/stardosstencil/StardosStencil-Bold.ttf \
     ${GF}/ofl/wallpoet/Wallpoet-Regular.ttf \
+    ${GF}/ofl/firasans/FiraSans-Black.ttf \
+    ${GF}/ufl/ubuntu/Ubuntu-Bold.ttf \
+    ${GF}/ofl/play/Play-Bold.ttf \
+    ${GF}/ofl/cardo/Cardo-Bold.ttf \
+    ${GF}/ofl/gfsdidot/GFSDidot-Regular.ttf \
     /usr/share/fonts/truetype/uml/
 RUN cd /usr/share/fonts/truetype/uml && printf '%s\n' \
     'a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab  Anton-Regular.ttf' \
@@ -126,6 +131,11 @@ RUN cd /usr/share/fonts/truetype/uml && printf '%s\n' \
     '781496fdaf8e04cf6741b31025f6b4ba84f66021b097a8e0d85cbea2180cf223  SairaStencilOne-Regular.ttf' \
     '6b15f50b1b358512d922b5f11937af17e90704587e1d7fb009f1715d2d5dfa74  StardosStencil-Bold.ttf' \
     '0d8dc36abe195fa455a5a9f60a29f0aa29c7404bf880a67ec71f047dabefb02b  Wallpoet-Regular.ttf' \
+    '0ab27e9178d7f74898dd26e3a5f10eb7922bb2a88a2903e00796c4f7c7e08cc0  FiraSans-Black.ttf' \
+    '679b5c1e09cab3156bb8ef529735f9382bf31ca7ac737382ab959297f8d82ad4  Ubuntu-Bold.ttf' \
+    '45c572eccda4cf335165b750345258e753035bf48ee2fdf37faa07c7db88bce0  Play-Bold.ttf' \
+    '6c9383b1471936ee83b08b67bf79f0ed92bee3d5e8363ec3ba21309d5a272e36  Cardo-Bold.ttf' \
+    '4fc784ab824e8866eeef8ad55976b93e7e170fb1b8237fd4f8781b5b4dd297f9  GFSDidot-Regular.ttf' \
     | sha256sum -c -  && chmod 0644 *.ttf
 
 WORKDIR /srv

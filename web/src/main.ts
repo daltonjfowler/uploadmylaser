@@ -5,7 +5,7 @@ import './fonts';
 import type {
   ColorChoice, DxfUnits, OpKind, Part, PartExtras, Placement, ProcessRequest, ProcessResponse, PublicMaterial, TextFontId, TextSpec,
 } from '../../shared/contracts';
-import { DXF_UNITS, MAX_PARTS, MAX_UPLOAD_BYTES, TEXT_FONTS } from '../../shared/contracts';
+import { DXF_UNITS, GREEK_FONTS, GREEK_LETTERS, MAX_PARTS, MAX_UPLOAD_BYTES, TEXT_FONTS } from '../../shared/contracts';
 import { ApiError, checkPhrase, convertDwg, getMachine, getMaterials, getPhrase, processDesign, setPhrase, type PublicMachine } from './api';
 import { OP_COLORS, OP_LABELS, RUN_ORDER } from './ops';
 import { cleanPanelName, freePanelName } from './ruida/panel';
@@ -467,6 +467,8 @@ function resizePart(p: DesignPart, fx: number, fy: number, to?: Box, commit = tr
     p.xMm = round(to[2]);
     p.yMm = round(to[1]);
   }
+  const thin = snowThinNote(p);
+  if (thin && commit) warn(thin);
   if (commit) changed();
 }
 
@@ -1290,13 +1292,13 @@ function opOf(p: DesignPart | undefined): OpKind | null {
 const fontSel = $<HTMLSelectElement>('textFont');
 {
   // Headings in this order (a font's group is in TEXT_FONTS); a new group name goes at the end.
-  const order = ['Basic', 'Bold', 'Fun', 'Handwriting', 'Stencil'];
+  const order = ['Basic', 'Bold', 'Fun', 'Handwriting', 'Stencil', 'Greek'];
   const groups = [...new Set<string>([...order, ...TEXT_FONTS.map((f) => f.group)])];
   for (const name of groups) {
     const fonts = TEXT_FONTS.filter((f) => f.group === name);
     if (!fonts.length) continue;
     const g = document.createElement('optgroup');
-    g.label = name === 'Stencil' ? 'Stencil (best for Cut through)' : name;
+    g.label = name === 'Stencil' ? 'Stencil (best for Cut through)' : name === 'Greek' ? 'Greek (Α Β Γ letters)' : name;
     for (const f of fonts) {
       const o = new Option(f.label, f.id);
       o.style.fontFamily = f.css.includes(',') ? f.css : `'${f.css}'`;
@@ -1318,7 +1320,10 @@ function renderSizebar(): void {
     : "Where the middle of the part sits. 0, 0 is the bed's top-right corner.";
   const t = p?.source.kind === 'text' ? p.source.text : null;
   $('textControls').hidden = !t;
-  $('fontTip').textContent = t ? TEXT_FONTS.find((f) => f.id === t.font)?.tip ?? '' : '';
+  $('fontTip').textContent = !t ? ''
+    : hasGreek(t.value) && !GREEK_FONTS.includes(t.font) ? 'This font has no Greek letters. Pick a font under Greek.'
+      : TEXT_FONTS.find((f) => f.id === t.font)?.tip ?? '';
+  if (!t) closeGreekPad();
   const isLine = p?.source.kind === 'path' && p.source.name === 'Line';
   ws.setDimMode(isLine ? 'line' : p?.source.kind === 'shape' && p.source.shape === 'circle' ? 'circle' : 'box');
   $('lenField').hidden = !isLine;
@@ -1579,6 +1584,65 @@ fontSel.addEventListener('change', () => {
   const p = find(selected);
   if (p?.source.kind === 'text') { p.source.text.font = fontSel.value as TextFontId; changed(); }
 });
+
+// ---------- Greek letters (Dalton 2026-12-21) ----------
+// School keyboards have no Greek, so the Text tool has buttons for every letter. Most fonts have no
+// Greek either: a letter typed while one of those is picked switches the text to a Greek font.
+
+function hasGreek(text: string): boolean {
+  return /[Ͱ-Ͽ]/.test(text); // the Greek block
+}
+
+const greekBtn = $<HTMLButtonElement>('greekBtn');
+const greekPad = $('greekPad');
+for (const row of [GREEK_LETTERS.upper, GREEK_LETTERS.lower]) {
+  const r = document.createElement('div');
+  for (const ch of row) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = ch;
+    b.dataset.ch = ch;
+    r.append(b);
+  }
+  greekPad.append(r);
+}
+
+function closeGreekPad(): void {
+  greekPad.hidden = true;
+  greekBtn.setAttribute('aria-expanded', 'false');
+}
+
+greekBtn.onclick = () => {
+  if (!greekPad.hidden) return closeGreekPad();
+  greekPad.hidden = false;
+  const r = greekBtn.getBoundingClientRect();
+  const w = greekPad.offsetWidth;
+  greekPad.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  greekPad.style.top = `${r.bottom + 4}px`;
+  greekBtn.setAttribute('aria-expanded', 'true');
+};
+greekPad.addEventListener('pointerdown', (e) => e.preventDefault()); // the caret stays in the text box
+greekPad.addEventListener('click', (e) => {
+  const ch = (e.target as HTMLElement).closest('button')?.dataset.ch;
+  const p = find(selected);
+  if (!ch || p?.source.kind !== 'text') return;
+  const ta = $<HTMLTextAreaElement>('textValue');
+  if (ta.value.length >= 120) return;
+  const at = ta.selectionStart ?? ta.value.length;
+  ta.setRangeText(ch, at, ta.selectionEnd ?? at, 'end');
+  if (!GREEK_FONTS.includes(p.source.text.font)) {
+    p.source.text.font = GREEK_FONTS[0];
+    fontSel.value = GREEK_FONTS[0];
+    warn(`Your font has no Greek letters, so the text is now ${TEXT_FONTS.find((f) => f.id === GREEK_FONTS[0])?.label}. Any font under Greek works.`, 'ℹ');
+  }
+  ta.dispatchEvent(new Event('input')); // the text box's own handler saves the text
+  ta.focus();
+});
+document.addEventListener('pointerdown', (e) => {
+  const at = e.target as Node;
+  if (!greekPad.hidden && !greekPad.contains(at) && !greekBtn.contains(at)) closeGreekPad();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !greekPad.hidden) closeGreekPad(); });
 
 // ---------- units ----------
 
@@ -1928,7 +1992,7 @@ function menuItems(name: string): MenuItem[] {
     case 'make': return [
       ['Text', () => $('toolText').click()], ['Box', () => $('toolBox').click()], ['Circle', () => $('toolCircle').click()],
       ['Line', () => $('toolLine').click()], ['Curve', () => $('toolCurve').click()], ['Shapes…', () => $('toolShapes').click()], null,
-      ['Box maker…', () => $('toolBoxMaker').click()], ['Trace an image…', () => pickPicture('trace')], ['Engrave a photo…', () => pickPicture('dither')], null,
+      ['Box maker…', () => $('toolBoxMaker').click()], ['Snowflake maker…', () => $('toolSnowflake').click()], ['Trace an image…', () => pickPicture('trace')], ['Engrave a photo…', () => pickPicture('dither')], null,
       ['Pattern (copies in rows)…', () => $('toolPattern').click(), !n],
     ];
     case 'view': return [
@@ -2835,6 +2899,104 @@ $<HTMLFormElement>('boxForm').onsubmit = (ev) => {
   setGroup(made.map((q) => q.id));
   warn(`Box made: ${made.length} panels, grouped. Ungroup to move one on its own.`, '✓');
 };
+
+// ---------- snowflake maker (Dalton 2026-12-21) ----------
+// web/src/snowflake.ts builds it; loaded on first use (it brings clipper-lib) so the page stays small.
+
+type SnowLib = typeof import('./snowflake');
+let snowLib: Promise<SnowLib> | null = null;
+let snowSeed = 1 + Math.floor(Math.random() * 1e6);
+let snowFlake: import('./snowflake').Flake | null = null;
+let snowMin = 2;
+let snowTimer = 0;
+
+function snowThickness(): number | undefined {
+  return materials.find((mm) => mm.id === materialId)?.thicknessMm;
+}
+
+function snowSpecFromForm(lib: SnowLib): import('./snowflake').SnowSpec {
+  const v = (id: string) => Number($<HTMLInputElement>(id).value);
+  snowMin = lib.safeMinMm(snowThickness());
+  return {
+    sizeMm: clamp(v('snowSize') || 100, lib.SNOW_LIMITS.minSize, Math.min(lib.SNOW_LIMITS.maxSize, machine.bedHeightMm - 20, machine.bedWidthMm - 20)),
+    seed: snowSeed,
+    branches: v('snowBranches'),
+    length: v('snowLength'),
+    chunky: v('snowChunky'),
+    tips: $<HTMLSelectElement>('snowTips').value as import('./snowflake').SnowTips,
+    center: $<HTMLSelectElement>('snowCenter').value as import('./snowflake').SnowCenter,
+    hole: $<HTMLInputElement>('snowHole').checked,
+    minMm: snowMin,
+  };
+}
+
+async function drawSnowPreview(): Promise<void> {
+  const lib = await (snowLib ??= import('./snowflake'));
+  const f = lib.makeSnowflake(snowSpecFromForm(lib));
+  snowFlake = f;
+  const svg = $('snowPreview');
+  const pad = Math.max(f.w, f.h) * 0.04;
+  svg.setAttribute('viewBox', `${-pad} ${-pad} ${f.w + 2 * pad} ${f.h + 2 * pad}`);
+  // fixed colours: the preview sits on the light bed colour in Light and Dark alike
+  svg.innerHTML = `<path d="${f.d}" fill="#9cc3ee" fill-rule="evenodd" stroke="#1d4f91" stroke-width="${Math.max(f.w, f.h) / 250}"/>`;
+  const t = snowThickness();
+  $('snowInfo').textContent = (f.pieces === 1 ? '✓ Cuts out in one piece. ' : `⚠ This one would come out in ${f.pieces} pieces. Try 🎲 or chunkier lines. `)
+    + `${round(f.w, 1)} × ${round(f.h, 1)} mm. Thinnest line ${f.thinMm} mm`
+    + (t ? ` (your material is ${t} mm, so nothing goes under ${snowMin} mm)` : ` (nothing goes under ${snowMin} mm)`)
+    + (f.holes ? `. ${f.holes} ${f.holes === 1 ? 'hole falls' : 'holes fall'} out as scrap` : '')
+    + '. Everything is Cut through.';
+  $<HTMLButtonElement>('snowMake').disabled = f.pieces !== 1;
+}
+
+function updateSnowPreview(): void {
+  clearTimeout(snowTimer);
+  snowTimer = window.setTimeout(() => { void drawSnowPreview(); }, 60);
+}
+
+$('toolSnowflake').onclick = () => {
+  $('snowInfo').textContent = 'Drawing…';
+  $('snowDlg').hidden = false;
+  void drawSnowPreview();
+  $('snowDice').focus();
+};
+$('snowCancel').onclick = () => { $('snowDlg').hidden = true; };
+$('snowForm').addEventListener('input', updateSnowPreview);
+$('snowDice').onclick = async () => {
+  const lib = await (snowLib ??= import('./snowflake'));
+  const next = lib.surpriseSpec(snowSpecFromForm(lib));
+  snowSeed = next.seed;
+  $<HTMLInputElement>('snowBranches').value = String(next.branches);
+  $<HTMLInputElement>('snowLength').value = String(next.length);
+  $<HTMLInputElement>('snowChunky').value = String(next.chunky);
+  $<HTMLSelectElement>('snowTips').value = next.tips;
+  $<HTMLSelectElement>('snowCenter').value = next.center;
+  void drawSnowPreview();
+};
+$<HTMLFormElement>('snowForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  await drawSnowPreview(); // the flake for exactly what the form says now
+  const f = snowFlake;
+  if (!f || f.pieces !== 1) return;
+  if (f.w > machine.bedWidthMm - 20 || f.h > machine.bedHeightMm - 20) return warn('That snowflake is too big for the laser bed. Make it smaller.');
+  $('snowDlg').hidden = true;
+  addPart({
+    kind: 'path', name: 'Snowflake', d: f.d, vb: { x: 0, y: 0, w: f.w, h: f.h }, closed: true, wMm: f.w, hMm: f.h, op: 'cut',
+    snow: { thinMm: f.thinMm, hMm: f.h, minMm: snowMin },
+  });
+  snowSeed = 1 + Math.floor(Math.random() * 1e6); // the next one is new
+  warn('Snowflake made. To change its size, make a new one here: shrinking it on the bed makes its lines thinner.', '✓');
+};
+
+/** A snowflake shrunk on the bed has thinner lines than the maker made; say so when they go under the safe width. */
+function snowThinNote(p: DesignPart): string | null {
+  const s = p.source;
+  if (s.kind !== 'path' || !s.snow || !(s.snow.hMm > 0)) return null;
+  const k = Math.min(s.wMm / (s.snow.hMm * (s.vb.w / s.vb.h)), s.hMm / s.snow.hMm);
+  const now = Math.round(s.snow.thinMm * k * 10) / 10;
+  return now < s.snow.minMm - 0.05
+    ? `This snowflake's thinnest lines are now ${now} mm, under the safe ${s.snow.minMm} mm: it may snap when cut. Make it bigger, or make a new one in the Snowflake maker.`
+    : null;
+}
 
 // ---------- pattern tool ----------
 

@@ -316,6 +316,12 @@ kbd { font: 600 .8rem ui-monospace, Consolas, monospace; padding: 1px 5px; borde
 
 .ctxmenu { position: fixed; z-index: 50; min-width: 170px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; background: var(--panel, var(--btn)); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; }
 .ctxmenu[hidden] { display: none; }
+/* Greek letter buttons for the Text tool (Dalton 2026-12-21) */
+.greekbtn { white-space: nowrap; }
+.greekpad { position: fixed; z-index: 50; padding: 6px; background: var(--panel, var(--btn)); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 4px; max-width: calc(100vw - 16px); }
+.greekpad[hidden] { display: none; }
+.greekpad > div { display: grid; grid-template-columns: repeat(13, 2.1em); gap: 3px; } /* 24 capitals, 25 small: no letter alone on a row */
+.greekpad button { padding: 4px 0; font-size: 1rem; line-height: 1.2; min-width: 0; }
 .ctxmenu button { text-align: left; border: 0; background: transparent; padding: 6px 10px; border-radius: 4px; font: inherit; font-size: .9rem; color: var(--ink); cursor: pointer; }
 .ctxmenu button:hover, .ctxmenu button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
 .ctxmenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
@@ -337,6 +343,7 @@ kbd { font: 600 .8rem ui-monospace, Consolas, monospace; padding: 1px 5px; borde
 .indent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: 24px; font-size: .9rem; }
 .indent input[type=number] { width: 64px; }
 .boxprev { width: 100%; height: 140px; color: var(--ink); background: var(--bed, #fdf8ee); border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
+.snowprev { height: 240px; }
 .tctable { border-collapse: collapse; margin: 8px 0; font-size: .85rem; }
 .tctable td { border: 1px solid var(--line); padding: 4px 8px; text-align: center; }
 .tctable tr:first-child td, .tctable td:first-child { font-weight: 600; background: var(--btn); }
