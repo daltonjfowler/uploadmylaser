@@ -14,7 +14,7 @@ import type { Paths, Pt } from './clip.ts';
 
 export { safeMinMm };
 
-export type SnowTips = 'round' | 'plate' | 'arrow';
+export type SnowTips = 'round' | 'plate' | 'arrow' | 'fork';
 export type SnowCenter = 'hex' | 'star' | 'ring';
 
 export interface SnowSpec {
@@ -34,6 +34,12 @@ export interface SnowSpec {
   hole: boolean;
   /** the thinnest line allowed, mm (safeMinMm of the material) */
   minMm: number;
+  /** 6 like real snow (the default), or 8 or 12 */
+  arms?: number;
+  /** degrees between an arm and its branches, 35-80 (default 60, like real ice) */
+  angle?: number;
+  /** 0 no twigs .. 1 a twig pair on every long branch (default 0.65) */
+  twigs?: number;
 }
 
 export interface Flake {
@@ -54,7 +60,7 @@ export interface Flake {
 
 const SQ3 = Math.sqrt(3);
 
-export const SNOW_LIMITS = { minSize: 40, maxSize: 400, maxBranches: 4 } as const;
+export const SNOW_LIMITS = { minSize: 40, maxSize: 400, maxBranches: 4, arms: [6, 8, 12], minAngle: 35, maxAngle: 80 } as const;
 
 interface Stroke { pts: Pt[]; w: number }
 
@@ -78,6 +84,13 @@ function arm(spec: SnowSpec, R: number, w: number, inner: number, random: () => 
     fills.push(polygon(6, pr, 0, [0, R - pr]));
     spineEnd = R - pr;
   }
+  if (spec.tips === 'fork') {
+    // the arm splits in two near its end, each prong out to the edge
+    spineEnd = R - Math.max(0.16 * R, 2.6 * wb);
+    const fp: Pt = [0, spineEnd];
+    const dir: Pt = [Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)];
+    strokes.push({ pts: [fp, add(fp, dir, Math.max(1.5 * wb, reach(fp, dir, R - wb / 2)))], w: wb });
+  }
   strokes.push({ pts: [[0, inner], [0, spineEnd]], w });
   if (spec.tips === 'arrow') {
     const apex: Pt = [0, R - wb / 2];
@@ -87,20 +100,22 @@ function arm(spec: SnowSpec, R: number, w: number, inner: number, random: () => 
   const n = Math.max(0, Math.min(SNOW_LIMITS.maxBranches, Math.round(spec.branches)));
   const first = Math.max(0.3, (inner + 2 * wb) / R);
   const last = spec.tips === 'round' ? 0.86 : 0.78;
-  const out: Pt = [Math.sin(Math.PI / 3), Math.cos(Math.PI / 3)]; // 60 degrees off the arm, like real ice
+  const a = ((spec.angle ?? 60) * Math.PI) / 180; // 60 degrees off the arm is real ice
+  const out: Pt = [Math.sin(a), Math.cos(a)];
+  const crowd = Math.min(1, 6 / (spec.arms ?? 6)); // shorter branches when more arms share the room
   for (let i = 0; i < n; i++) {
     const t = first + ((last - first) * (i + 0.5)) / n + ((random() - 0.5) * (last - first)) / (n * 2.5);
     const from: Pt = [0, t * R];
     // at least 2.5 line widths, so a branch the slider asks for is always seen
-    const want = Math.max(2.5 * wb, R * (0.1 + 0.4 * spec.length) * (1.15 - t) * (0.8 + 0.4 * random()));
+    const want = Math.max(2.5 * wb, crowd * R * (0.1 + 0.4 * spec.length) * (1.15 - t) * (0.8 + 0.4 * random()));
     const L = Math.min(want, reach(from, out, R - wb / 2));
     if (L < 1.5 * wb) continue; // no room left before the edge
     const tip = add(from, out, L);
     strokes.push({ pts: [from, tip], w: wb });
     // a twig pair on long branches: one along the arm, one turned back, like a fern
-    if (L > 0.2 * R && random() < 0.65) {
+    if (L > 0.2 * crowd * R && random() < (spec.twigs ?? 0.65)) {
       const at = add(from, out, L * (0.45 + 0.15 * random()));
-      for (const dir of [[0, 1], [Math.sin((2 * Math.PI) / 3), Math.cos((2 * Math.PI) / 3)]] as Pt[]) {
+      for (const dir of [[0, 1], [Math.sin(2 * a), Math.cos(2 * a)]] as Pt[]) {
         const ls = Math.min(L * (0.3 + 0.15 * random()), reach(at, dir, R - ws / 2));
         if (ls >= 1.5 * ws) strokes.push({ pts: [at, add(at, dir, ls)], w: ws });
       }
@@ -116,7 +131,11 @@ export function makeSnowflake(input: SnowSpec): Flake {
     minMm: Math.max(1, input.minMm || 2),
     length: Math.min(1, Math.max(0, input.length)),
     chunky: Math.min(1, Math.max(0, input.chunky)),
+    arms: SNOW_LIMITS.arms.includes(input.arms as 6) ? input.arms : 6,
+    angle: Math.min(SNOW_LIMITS.maxAngle, Math.max(SNOW_LIMITS.minAngle, input.angle ?? 60)),
+    twigs: Math.min(1, Math.max(0, input.twigs ?? 0.65)),
   };
+  const n = spec.arms ?? 6;
   const R = spec.sizeMm / 2;
   const random = rng(spec.seed);
   const w = Math.max(spec.minMm, spec.sizeMm * (0.03 + 0.05 * spec.chunky));
@@ -124,14 +143,14 @@ export function makeSnowflake(input: SnowSpec): Flake {
   const fills: Pt[][] = [];
   const holesToCut: Pt[][] = [];
   let inner = 0;
-  if (spec.center === 'hex') fills.push(polygon(6, rc, 0));
+  if (spec.center === 'hex') fills.push(polygon(n, rc, 0));
   else if (spec.center === 'star') {
-    fills.push(polygon(3, rc * 1.45, Math.PI / 6), polygon(3, rc * 1.45, -Math.PI / 6), polygon(6, rc, 0));
+    fills.push(polygon(n / 2, rc * 1.45, Math.PI / n), polygon(n / 2, rc * 1.45, -Math.PI / n), polygon(n, rc, 0));
   } else {
     const ro = rc * 1.3;
     const band = Math.max(w, spec.minMm * 1.2);
-    const hole = ro * (SQ3 / 2) - band; // measured from the hexagon's flat sides, its thinnest part
-    fills.push(polygon(6, ro, 0));
+    const hole = ro * (n === 6 ? SQ3 / 2 : Math.cos(Math.PI / n)) - band; // measured from the flat sides, the thinnest part
+    fills.push(polygon(n, ro, 0));
     if (hole >= spec.minMm) {
       holesToCut.push(circle(hole, [0, 0]));
       inner = hole + band / 2;
@@ -145,8 +164,8 @@ export function makeSnowflake(input: SnowSpec): Flake {
   }
   const armShape = union(bands, paths(one.fills));
   const turned: Paths = [];
-  for (let k = 0; k < 6; k++) {
-    const a = (k * Math.PI) / 3;
+  for (let k = 0; k < n; k++) {
+    const a = (k * 2 * Math.PI) / n;
     const [c, sn] = [Math.cos(a), Math.sin(a)];
     for (const path of armShape) turned.push(path.map((q) => ({ X: Math.round(q.X * c - q.Y * sn), Y: Math.round(q.X * sn + q.Y * c) })));
   }
@@ -155,6 +174,7 @@ export function makeSnowflake(input: SnowSpec): Flake {
   const ringR = hr + Math.max(spec.minMm, 2.5);
   const holeAt: Pt = [0, R - ringR];
   if (spec.hole) fills.push(circle(ringR, holeAt));
+  if (spec.hole && spec.tips === 'fork') turned.push(...band([[0, R / 2], holeAt], Math.min(w, ringR))); // the ring sits between the prongs
   let shape = union(turned, paths(fills));
   if (holesToCut.length) shape = difference(shape, paths(holesToCut));
   // fill gaps thinner than about a laser line, then round every sharp point (opening: shrink then grow)
@@ -186,8 +206,11 @@ export function surpriseSpec(base: SnowSpec, random = Math.random): SnowSpec {
     branches: 1 + Math.floor(random() * SNOW_LIMITS.maxBranches),
     length: Math.round(random() * 10) / 10,
     chunky: Math.round(random() * 6) / 10,
-    tips: pick(['round', 'plate', 'arrow'] as const),
+    tips: pick(['round', 'plate', 'arrow', 'fork'] as const),
     center: pick(['hex', 'star', 'ring'] as const),
+    arms: pick([6, 6, 6, 8, 12] as const),
+    angle: pick([45, 50, 60, 60, 60, 70] as const),
+    twigs: Math.round(random() * 10) / 10,
   };
 }
 

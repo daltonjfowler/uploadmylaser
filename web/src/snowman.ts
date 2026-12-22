@@ -9,11 +9,13 @@
 //   - `pieces` is counted every time, and web/test/snowman.test.mjs measures every mix on a fine grid.
 // Works in mm with y up, then the path is written y down like the snowflake's.
 
-import { add, area, band, boxOf, circle, difference, ellipse, grow, intersection, loopsD, paths, rect, rng, rot, smooth, tidy, U, union } from './clip.ts';
+import { add, area, band, boxOf, circle, clipLines, difference, ellipse, grow, intersection, linesD, loopsD, paths, rect, rng, rot, smooth, tidy, U, union } from './clip.ts';
 import type { Paths, Pt } from './clip.ts';
 
-export type HatKind = 'top' | 'beanie' | 'none';
+export type HatKind = 'top' | 'beanie' | 'santa' | 'none';
 export type FaceKind = 'holes' | 'engrave' | 'none';
+export type ArmPose = 'out' | 'wave' | 'up' | 'down';
+export type MouthKind = 'smile' | 'grin' | 'oh' | 'none';
 
 export interface SnowmanSpec {
   /** bottom to the top of the hat, mm */
@@ -33,6 +35,14 @@ export interface SnowmanSpec {
   hole: boolean;
   /** the thinnest line allowed, mm (safeMinMm of the material) */
   minMm: number;
+  /** how the stick arms are held (default out to the sides) */
+  pose?: ArmPose;
+  /** default a smile */
+  mouth?: MouthKind;
+  /** buttons down the middle, 0-5 (default 3) */
+  buttons?: number;
+  /** a longer carrot */
+  longNose?: boolean;
 }
 
 export interface Snowman {
@@ -43,6 +53,9 @@ export interface Snowman {
   /** filled face, buttons and carrot to Engrave, in the same mm as `d` ('' when none) */
   engraveD: string;
   engraveBox: { x: number; y: number; w: number; h: number } | null;
+  /** lines to Mark (red) where the carrot, scarf and hat sit on the snow, same mm as `d` ('' when none) */
+  markD: string;
+  markBox: { x: number; y: number; w: number; h: number } | null;
   /** separate pieces after cutting (should always be 1) */
   pieces: number;
   /** holes inside it (scrap that falls out) */
@@ -57,8 +70,9 @@ export interface Snowman {
 export const SNOWMAN_LIMITS = { minSize: 40, maxSize: 400 } as const;
 
 interface Ball { c: Pt; r: number }
-/** One part of the face: its shapes (all or none are used), and the smallest size it may be cut at. */
-interface Feature { what: string; parts: Paths[]; tooSmall: boolean }
+/** One part of the face: its shapes (all or none are used), and the smallest size it may be cut at. `fewer` is the
+ *  same with one less (buttons), tried when it does not fit. */
+interface Feature { what: string; parts: Paths[]; tooSmall: boolean; fewer?: Feature }
 
 interface Layout {
   solid: Paths;
@@ -69,6 +83,10 @@ interface Layout {
   scarf: Paths | null;
   features: Feature[];
   widths: number[];
+  /** closed outlines whose bits on the snow are Marked, so the carrot, scarf and hat show */
+  marks: Paths;
+  /** open lines Marked the same way (the carrot's rings) */
+  strokes: Paths;
 }
 
 /** Where two overlapping balls meet: the middle of the join and half its width. */
@@ -105,12 +123,17 @@ function layout(spec: SnowmanSpec, s: number): Layout {
   // hat, built on the head's middle, tilted a little
   const tilt = (R[5] - 0.5) * 0.3;
   const onHead = (p: Pt[]): Pt[] => p.map((q) => add(head.c, rot(q, tilt)));
+  const marks: Paths = [];
+  const strokes: Paths = []; // open Mark lines
+  const nose = R[12] < 0.5 ? 1 : -1; // the side the carrot points to
   if (spec.hat === 'top') {
     const brimY = 0.62 * rh;
     const bt = Math.max(m, 0.16 * rh);
     polys.push(onHead(rect(-0.95 * rh, brimY, 0.95 * rh, brimY + bt)));
     polys.push(onHead(rect(-0.58 * rh, brimY, 0.58 * rh, brimY + Math.max(1.0 * rh, bt + m))));
     widths.push(bt);
+    // the brim's edge on the head, and a hat band
+    marks.push(...paths([onHead(rect(-0.95 * rh, brimY, 0.95 * rh, brimY + bt)), onHead(rect(-0.58 * rh, brimY + bt, 0.58 * rh, brimY + bt + 0.22 * rh))]));
   } else if (spec.hat === 'beanie') {
     const y0 = 0.42 * rh;
     const cuff = Math.max(m, 0.26 * rh);
@@ -120,23 +143,50 @@ function layout(spec: SnowmanSpec, s: number): Layout {
     solid.push(...intersection(paths([onHead(ellipse(0.92 * rh, 0.62 * rh, [0, domeY]))]), paths([onHead(rect(-rh, domeY, rh, domeY + rh))])));
     polys.push(onHead(circle(pr, [0, domeY + 0.62 * rh + 0.4 * pr])));
     widths.push(cuff, 2 * pr);
+    marks.push(...paths([onHead(rect(-1.0 * rh, y0, 1.0 * rh, y0 + cuff)), onHead(circle(pr, [0, domeY + 0.62 * rh + 0.4 * pr]))]));
+  } else if (spec.hat === 'santa') {
+    // a furry cuff, and a soft cone that flops over to one side with a pompom on the end
+    const y0 = 0.42 * rh;
+    const cuff = Math.max(m, 0.26 * rh);
+    const yb = y0 + cuff / 2;
+    const fs = R[13] < 0.5 ? 1 : -1;
+    const tw = Math.max(m, 0.2 * rh);
+    const pr = Math.max(m * 0.75, 0.24 * rh);
+    const P: Pt[] = [[0, yb], [0.2 * fs * rh, yb + 1.7 * rh], [fs * 1.05 * rh, yb + 0.7 * rh]];
+    const at = (t: number): Pt => [0, 1].map((j) => (1 - t) ** 2 * P[0][j] + 2 * t * (1 - t) * P[1][j] + t * t * P[2][j]) as Pt;
+    // the cone as a row of discs, close enough together that the edge stays smooth
+    const n = Math.min(400, Math.max(40, Math.ceil((2.6 * rh) / (0.5 * (tw / 2)))));
+    const discs: Pt[][] = [];
+    for (let i = 0; i <= n; i++) discs.push(onHead(circle(0.88 * rh * (1 - i / n) + (tw / 2) * (i / n), at(i / n))));
+    solid.push(...intersection(union(paths(discs)), paths([onHead(rect(-2 * rh, yb, 2 * rh, yb + 3 * rh))])));
+    polys.push(onHead(rect(-1.0 * rh, y0, 1.0 * rh, y0 + cuff)));
+    polys.push(onHead(circle(pr, P[2])));
+    widths.push(cuff, tw, 2 * pr);
+    marks.push(...paths([onHead(rect(-1.0 * rh, y0, 1.0 * rh, y0 + cuff)), onHead(circle(pr, P[2]))]));
   }
 
   // stick arms, each with a pair of fingers and sometimes a twig
   if (spec.arms) {
     const wa = Math.max(m, spec.sizeMm * (0.02 + 0.016 * ch));
     const wf = Math.max(m, 0.8 * wa);
+    const pose = spec.pose ?? 'out';
     for (const side of [-1, 1]) {
       const k = side < 0 ? 0 : 1;
-      const up = 0.15 + 0.55 * R[6 + k];
+      let up = 0.15 + 0.55 * R[6 + k];
+      if (pose === 'up' && side === nose && spec.nose) up = 0.45 + 0.15 * R[6 + k]; // not so high on the carrot's side
+      else if (pose === 'up' || (pose === 'wave' && side === -nose)) up = 0.8 + 0.3 * R[6 + k]; // waves with the hand away from the carrot
+      else if (pose === 'down') up = -(0.2 + 0.35 * R[6 + k]);
       const dir: Pt = [side * Math.cos(up), Math.sin(up)];
       const from = add(body.c, [side * 0.5 * body.r, 0.2 * body.r]);
       let L = (1.05 + 0.35 * R[8 + k]) * body.r;
-      const top = head.c[1]; // hands stay below the eyes
+      // hands stay below the eyes; on the carrot's side a hand held up, or near a long carrot, stays under it
+      const lf = Math.max(2.5 * wf, 0.26 * body.r);
+      const top = head.c[1] - ((pose === 'up' || spec.longNose) && side === nose && spec.nose && spec.face !== 'engrave' ? 0.3 * rh + lf + wf : 0);
       if (from[1] + dir[1] * L > top) L = (top - from[1]) / dir[1];
+      const floor = 0.25 * balls[0].r; // and well off the ground
+      if (from[1] + dir[1] * L < floor) L = (floor - from[1]) / dir[1];
       const tip = add(from, dir, L);
       solid.push(...band([from, tip], wa));
-      const lf = Math.max(2.5 * wf, 0.26 * body.r);
       for (const turn of [0.6, -0.6]) solid.push(...band([tip, add(tip, rot(dir, side * turn), lf)], wf));
       if (R[10 + k] > 0.45) {
         const at = add(from, dir, L * 0.72);
@@ -148,7 +198,6 @@ function layout(spec: SnowmanSpec, s: number): Layout {
 
   // carrot nose. Engraved face: drawn on the face, pointing to one side. Otherwise cut: from inside the head out
   // past one side, never thinner than minMm at the tip.
-  const nose = R[12] < 0.5 ? 1 : -1;
   let carrot: Paths | null = null;
   if (spec.nose && spec.face === 'engrave') {
     const base = add(head.c, [-nose * 0.06 * rh, -0.03 * rh]);
@@ -158,14 +207,26 @@ function layout(spec: SnowmanSpec, s: number): Layout {
     const u: Pt = [-(tip[1] - base[1]) / L, (tip[0] - base[0]) / L];
     carrot = paths([[add(base, u, w), tip, add(base, u, -w)], circle(w, base)]);
   } else if (spec.nose) {
-    const base = add(head.c, [nose * 0.2 * rh, -0.02 * rh]);
-    const tip = add(head.c, [nose * 1.7 * rh, -0.14 * rh]);
-    const wb = Math.max(1.4 * m, 0.3 * rh);
-    const n = [-(tip[1] - base[1]), tip[0] - base[0]];
-    const len = Math.hypot(n[0], n[1]);
-    const u: Pt = [n[0] / len, n[1] / len];
-    polys.push([add(base, u, wb / 2), add(tip, u, m / 2), add(tip, u, -m / 2), add(base, u, -wb / 2)], circle(m / 2, tip));
+    // a short, fat cone with rings, so it reads as a carrot: an even rod with a round end did not (Dalton
+    // 2026-12-22). The tip cannot be thinner than minMm, so the base is much wider. It starts beside the eyes.
+    const base = add(head.c, [nose * 0.55 * rh, -0.06 * rh]);
+    const tipX = spec.longNose ? 2.2 : 1.6;
+    const tip = add(head.c, [nose * tipX * rh, -(spec.longNose ? 0.22 : 0.16) * rh]);
+    const wb = Math.max(2.4 * m, 0.36 * rh);
+    const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+    const d: Pt = [(tip[0] - base[0]) / L, (tip[1] - base[1]) / L];
+    const u: Pt = [-d[1], d[0]];
+    const cut: Pt[][] = [[add(base, u, wb / 2), add(tip, u, m / 2), add(tip, u, -m / 2), add(base, u, -wb / 2)], circle(m / 2, tip)];
+    polys.push(...cut);
     widths.push(m);
+    marks.push(...union(paths(cut))); // its outline on the face
+    // two rings on the part that sticks out, each from one edge most of the way across
+    const out = (0.95 - 0.55) / (tipX - 0.55);
+    for (const [k, t] of [[1, out + 0.3 * (1 - out)], [-1, out + 0.6 * (1 - out)]]) {
+      const c = add(base, d, L * t);
+      const hw = (wb / 2) * (1 - t) + (m / 2) * t;
+      strokes.push(paths([[add(c, u, 1.5 * k * hw), add(c, u, -0.3 * k * hw)]])[0]);
+    }
   }
 
   let scarf: Paths | null = null;
@@ -180,6 +241,7 @@ function layout(spec: SnowmanSpec, s: number): Layout {
     scarf = [...paths([rect(nk.at[0] - half, nk.at[1] - sh / 2, nk.at[0] + half, nk.at[1] + sh / 2)]), ...band([from, add(from, [side * 0.45 * rh, -(1.05 * rh + sh / 2)])], tw)];
     solid.push(...scarf);
     widths.push(Math.min(sh, tw));
+    if (spec.face !== 'engrave') marks.push(...union(scarf)); // an Engraved face engraves the scarf instead
   }
 
   // face and buttons (cut as holes or engraved later, if they fit)
@@ -191,18 +253,34 @@ function layout(spec: SnowmanSpec, s: number): Layout {
     const er = 0.12 * rh;
     features.push({ what: 'eyes', parts: [-1, 1].map((sx) => dot(add(head.c, [sx * 0.34 * rh, 0.24 * rh]), er)), tooSmall: er < smallest });
     const smileAt = (a: number): Pt => add(head.c, [0.5 * rh * Math.cos(a), 0.12 * rh + 0.5 * rh * Math.sin(a)]);
-    if (holes) {
+    const mouth = spec.mouth ?? 'smile';
+    if (mouth === 'smile' && holes) {
       // one curved slot: five coal dots small enough to look right would be too small to cut
       const w = Math.max(1.2, 0.11 * rh);
       features.push({ what: 'smile', parts: [band(Array.from({ length: 9 }, (_, i) => smileAt(-2.2 + (i * (2.2 - 0.94)) / 8)), w)], tooSmall: 0.11 * rh < 1.2 });
-    } else {
+    } else if (mouth === 'smile') {
       features.push({ what: 'smile', parts: Array.from({ length: 5 }, (_, i) => dot(smileAt(-2.3 + (i * (2.3 - 0.84)) / 4), 0.07 * rh)), tooSmall: 0.07 * rh < smallest });
+    } else if (mouth === 'grin') {
+      // a big open smile: flat on top, round below, its corners rounded; kept under the carrot
+      const top = -0.27 * rh, hw = 0.38 * rh, dep = 0.25 * rh;
+      const d = paths([Array.from({ length: 25 }, (_, i): Pt => add(head.c, [-hw * Math.cos((i * Math.PI) / 24), top - dep * Math.sin((i * Math.PI) / 24)]))]);
+      const r = Math.max(0.3, 0.05 * rh) * U;
+      features.push({ what: 'mouth', parts: [grow(grow(d, -r), r)], tooSmall: dep < (holes ? 2 : 1) });
+    } else if (mouth === 'oh') {
+      features.push({ what: 'mouth', parts: [dot(add(head.c, [0, -0.38 * rh]), 0.12 * rh)], tooSmall: 0.12 * rh < smallest });
     }
-    const ys = spec.balls === 3 ? [0.4, 0.02, -0.36] : [0.42, 0.08, -0.26];
-    features.push({ what: 'buttons', parts: ys.map((y) => dot(add(body.c, [0, y * body.r]), 0.1 * body.r)), tooSmall: 0.1 * body.r < smallest });
+    // buttons: when they do not all fit, one fewer is tried, and so on
+    const buttonsAt = (k: number): Feature => {
+      const [y0, y1] = spec.balls === 3 ? [0.4, k > 3 ? -0.62 : -0.36] : [0.42, k > 3 ? -0.62 : -0.26];
+      const ys = k === 1 ? [0.04] : Array.from({ length: k }, (_, i) => y0 + ((y1 - y0) * i) / (k - 1));
+      const r = (k > 3 ? 0.085 : 0.1) * body.r;
+      return { what: 'buttons', parts: ys.map((y) => dot(add(body.c, [0, y * body.r]), r)), tooSmall: r < smallest, fewer: k > 1 ? buttonsAt(k - 1) : undefined };
+    };
+    const nb = Math.max(0, Math.min(5, Math.round(spec.buttons ?? 3)));
+    if (nb) features.push(buttonsAt(nb));
   }
   solid.push(...paths(polys));
-  return { solid, balls, carrot, scarf, features, widths };
+  return { solid, balls, carrot, scarf, features, widths, marks, strokes };
 }
 
 export function makeSnowman(input: SnowmanSpec): Snowman {
@@ -250,15 +328,22 @@ export function makeSnowman(input: SnowmanSpec): Snowman {
     let taken: Paths = holeAt ? paths([circle(hr, holeAt)]) : [];
     const gap = (holes ? m : 0.3) * U; // snow left between two holes, or between two engraved spots
     const clear = (p: Paths, others: Paths) => !others.length || Math.abs(area(intersection(grow(p, gap), others))) < 0.001 * U * U;
-    for (const f of lay.features) {
+    for (const all of lay.features) {
       // each dot inside the snow with room round it, and clear of every other hole, its own kind too
+      let f: Feature | undefined = all;
       let mine: Paths = taken;
-      const ok = !f.tooSmall && f.parts.every((p) => {
-        const fits = Math.abs(area(difference(p, inside))) < 0.001 * U * U && clear(p, mine);
-        mine = union(mine, p);
-        return fits;
-      });
-      if (!ok) { left.push(f.what); continue; }
+      for (; f; f = f.fewer) {
+        mine = taken;
+        const ok = !f.tooSmall && f.parts.every((p) => {
+          const fits = Math.abs(area(difference(p, inside))) < 0.001 * U * U && clear(p, mine);
+          mine = union(mine, p);
+          return fits;
+        });
+        if (ok) break;
+      }
+      if (!f) { left.push(all.what); continue; }
+      const gone = all.parts.length - (f?.parts.length ?? 0);
+      if (f !== all) left.push(`${gone === 1 ? 'one' : gone} of the ${all.what}`); // "2 of the buttons"
       taken = mine;
       for (const p of f.parts) (holes ? cutDots : engraveDots).push(...p);
     }
@@ -282,18 +367,22 @@ export function makeSnowman(input: SnowmanSpec): Snowman {
   } else if (lay.carrot) left.push('nose');
   const eLoops = tidy(engrave, 0.05 * U * U).loops;
   const engraveD = eLoops.length ? loopsD(eLoops, box) : '';
-  let engraveBox: Snowman['engraveBox'] = null;
-  if (eLoops.length) {
-    const e = boxOf(eLoops);
-    const k = (v: number) => Math.round(v / 10) / 100;
-    engraveBox = { x: k(e.x0 - box.x0), y: k(box.y1 - e.y1), w: k(e.x1 - e.x0), h: k(e.y1 - e.y0) };
-  }
+  const k = (v: number) => Math.round(v / 10) / 100;
+  const boxIn = (p: Paths) => { const e = boxOf(p); return { x: k(e.x0 - box.x0), y: k(box.y1 - e.y1), w: k(e.x1 - e.x0), h: k(e.y1 - e.y0) }; };
+  const engraveBox: Snowman['engraveBox'] = eLoops.length ? boxIn(eLoops) : null;
+  // Mark lines: the bits of the carrot, scarf and hat outlines that lie on the snow, a little inside the cut line
+  // and off the holes and the engraving
+  const onSnow = difference(grow(shape, -0.6 * U), engrave.length ? grow(engrave, 0.5 * U) : []);
+  const long = (l: Paths[number]) => l.slice(1).reduce((t, q, i) => t + Math.hypot(q.X - l[i].X, q.Y - l[i].Y), 0) >= 1.5 * U;
+  const lines = clipLines([...lay.marks.map((p) => [...p, p[0]]), ...lay.strokes], onSnow).filter(long);
   return {
     d: loopsD(loops, box),
     w: Math.round((box.x1 - box.x0) / 10) / 100,
     h: Math.round((box.y1 - box.y0) / 10) / 100,
     engraveD,
     engraveBox,
+    markD: lines.length ? linesD(lines, box) : '',
+    markBox: lines.length ? boxIn(lines) : null,
     pieces,
     holes,
     thinMm: Math.round(Math.min(...lay.widths) * 10) / 10,
@@ -309,10 +398,14 @@ export function surpriseSnowman(base: SnowmanSpec, random = Math.random): Snowma
     ...base,
     seed: Math.floor(random() * 1e6) + 1,
     balls: random() < 0.7 ? 3 : 2,
-    hat: pick(['top', 'beanie', 'beanie', 'none'] as const),
+    hat: pick(['top', 'beanie', 'santa', 'santa', 'none'] as const),
     arms: random() < 0.85,
     nose: random() < 0.9,
     scarf: random() < 0.6,
     chubby: Math.round(random() * 10) / 10,
+    pose: pick(['out', 'out', 'wave', 'up', 'down'] as const),
+    mouth: pick(['smile', 'smile', 'grin', 'oh'] as const),
+    buttons: 2 + Math.floor(random() * 3),
+    longNose: random() < 0.3,
   };
 }

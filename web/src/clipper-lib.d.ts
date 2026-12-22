@@ -23,6 +23,7 @@ declare module 'clipper-lib' {
         Execute(clip: number, out: Paths | PolyTree, subjFill?: number, clipFill?: number): boolean;
       };
       Area(path: Path): number;
+      OpenPathsFromPolyTree(tree: PolyTree): Paths;
     };
     PolyTree: new () => PolyTree;
   };

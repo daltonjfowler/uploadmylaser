@@ -106,8 +106,9 @@ export function smooth(shape: Paths, gap: number, round: number): Paths {
 /** Clipper's round corners can leave a tiny hook (the outline doubles back a hair and carries on) or a
  *  needle (out and straight back, no width). The designs never have a real point that sharp: outer corners
  *  are rounded and slits that narrow are filled in. So drop any point where the line turns right round
- *  (a needle), or nearly round with a leg under 0.3 mm (a hook), and points closer than 5 micrometres.
- *  The laser would only trace them as pointless nicks. */
+ *  (a needle), or nearly round where the spike or slit is under 1.2 mm wide at its widest (a hook, or the
+ *  narrow notch clipper sometimes leaves at an arrow tip: gaps that narrow are meant to be filled, Dalton
+ *  2026-12-22), and points closer than 5 micrometres. The laser would only trace them as pointless nicks. */
 export function dropHooks(path: Path): Path {
   // on the 0.01 mm grid the SVG is written in, so rounding cannot make a new hook afterwards
   const p = path.map((q) => ({ X: Math.round(q.X / 10) * 10, Y: Math.round(q.Y / 10) * 10 }));
@@ -118,7 +119,7 @@ export function dropHooks(path: Path): Path {
       const ux = b.X - a.X, uy = b.Y - a.Y, vx = c.X - b.X, vy = c.Y - b.Y;
       const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
       const cos = (ux * vx + uy * vy) / (lu * lv);
-      if (lu < 5 || cos < -0.98 || (Math.min(lu, lv) < 0.3 * U && cos < -0.9)) {
+      if (lu < 5 || cos < -0.98 || (cos < -0.9 && Math.min(lu, lv) * Math.sqrt(1 - cos * cos) < 1.2 * U)) {
         p.splice(i, 1);
         changed = true;
         i--;
@@ -185,6 +186,24 @@ export function boxOf(loops: Paths): Box {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of loops) for (const q of p) { x0 = Math.min(x0, q.X); x1 = Math.max(x1, q.X); y0 = Math.min(y0, q.Y); y1 = Math.max(y1, q.Y); }
   return { x0, y0, x1, y1 };
+}
+
+/** The bits of open lines that lie inside `region`. A closed loop given here is cut like a line: repeat its first
+ *  point at the end. */
+export function clipLines(lines: Paths, region: Paths): Paths {
+  if (!lines.length || !region.length) return [];
+  const c = new ClipperLib.Clipper();
+  c.AddPaths(lines, ClipperLib.PolyType.ptSubject, false);
+  c.AddPaths(region, ClipperLib.PolyType.ptClip, true);
+  const t = new ClipperLib.PolyTree();
+  c.Execute(ClipperLib.ClipType.ctIntersection, t, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  return ClipperLib.Clipper.OpenPathsFromPolyTree(t).filter((p) => p.length > 1);
+}
+
+/** Open lines as an SVG path, turned like `loopsD` with a box. */
+export function linesD(lines: Paths, box: Box): string {
+  const f = (v: number) => String(Math.round(v / 10) / 100);
+  return lines.map((p) => 'M' + p.map((q) => `${f(q.X - box.x0)} ${f(box.y1 - q.Y)}`).join('L')).join('');
 }
 
 /** SVG path (straight closed loops, 0.01 mm). With a `box`, y is turned to point down from the box top and x

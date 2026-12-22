@@ -2963,6 +2963,9 @@ function snowSpecFromForm(lib: SnowLib): import('./snowflake').SnowSpec {
     center: $<HTMLSelectElement>('snowCenter').value as import('./snowflake').SnowCenter,
     hole: $<HTMLInputElement>('snowHole').checked,
     minMm: snowMin,
+    arms: v('snowArms'),
+    angle: v('snowAngle'),
+    twigs: v('snowTwigs'),
   };
 }
 
@@ -3006,6 +3009,9 @@ $('snowDice').onclick = async () => {
   $<HTMLInputElement>('snowChunky').value = String(next.chunky);
   $<HTMLSelectElement>('snowTips').value = next.tips;
   $<HTMLSelectElement>('snowCenter').value = next.center;
+  $<HTMLSelectElement>('snowArms').value = String(next.arms ?? 6);
+  $<HTMLInputElement>('snowAngle').value = String(next.angle ?? 60);
+  $<HTMLInputElement>('snowTwigs').value = String(next.twigs ?? 0.65);
   void drawSnowPreview();
 };
 $<HTMLFormElement>('snowForm').onsubmit = async (ev) => {
@@ -3049,6 +3055,7 @@ let manTimer = 0;
 function manSpecFromForm(lib: ManLib): import('./snowman').SnowmanSpec {
   const v = (id: string) => Number($<HTMLInputElement>(id).value);
   const on = (id: string) => $<HTMLInputElement>(id).checked;
+  const pick = (id: string) => $<HTMLSelectElement>(id).value;
   manMin = safeMinMm(snowThickness());
   return {
     sizeMm: clamp(v('smSize') || 120, lib.SNOWMAN_LIMITS.minSize, Math.min(lib.SNOWMAN_LIMITS.maxSize, machine.bedHeightMm - 20)),
@@ -3056,8 +3063,12 @@ function manSpecFromForm(lib: ManLib): import('./snowman').SnowmanSpec {
     balls: v('smBalls') === 2 ? 2 : 3,
     hat: $<HTMLSelectElement>('smHat').value as import('./snowman').HatKind,
     face: $<HTMLSelectElement>('smFace').value as import('./snowman').FaceKind,
-    arms: on('smArms'),
-    nose: on('smNose'),
+    arms: pick('smArms') !== 'none',
+    pose: (pick('smArms') === 'none' ? 'out' : pick('smArms')) as import('./snowman').ArmPose,
+    nose: pick('smNose') !== 'none',
+    longNose: pick('smNose') === 'long',
+    mouth: pick('smMouth') as import('./snowman').MouthKind,
+    buttons: v('smButtons'),
     scarf: on('smScarf'),
     hole: on('smHole'),
     chubby: v('smChubby'),
@@ -3074,16 +3085,17 @@ async function drawManPreview(): Promise<void> {
   svg.setAttribute('viewBox', `${-pad} ${-pad} ${m.w + 2 * pad} ${m.h + 2 * pad}`);
   // fixed colours: the preview sits on the light bed colour in Light and Dark alike
   svg.innerHTML = `<path d="${m.d}" fill="#9cc3ee" fill-rule="evenodd" stroke="#1d4f91" stroke-width="${Math.max(m.w, m.h) / 250}"/>`
-    + (m.engraveD ? `<path d="${m.engraveD}" fill="#2563eb" fill-rule="evenodd"/>` : '');
+    + (m.engraveD ? `<path d="${m.engraveD}" fill="#2563eb" fill-rule="evenodd"/>` : '')
+    + (m.markD ? `<path d="${m.markD}" fill="none" stroke="#dc2626" stroke-width="${Math.max(m.w, m.h) / 200}" stroke-linecap="round"/>` : '');
   const t = snowThickness();
-  const names: Record<string, string> = { eyes: 'the eyes', smile: 'the smile', buttons: 'the buttons', nose: 'the nose' };
+  const names: Record<string, string> = { eyes: 'the eyes', smile: 'the smile', mouth: 'the mouth', buttons: 'the buttons', nose: 'the nose' };
   const left = m.left.map((w) => names[w] ?? w);
   $('smInfo').textContent = (m.pieces === 1 ? '✓ Cuts out in one piece. ' : `⚠ This one would come out in ${m.pieces} pieces. Try 🎲. `)
     + `${round(m.w, 1)} × ${round(m.h, 1)} mm. Thinnest line ${m.thinMm} mm`
     + (t ? ` (your material is ${t} mm, so nothing goes under ${manMin} mm)` : ` (nothing goes under ${manMin} mm)`)
     + (left.length ? `. Too small to ${$<HTMLSelectElement>('smFace').value === 'holes' ? 'cut' : 'engrave'} at this size, so left off: ${left.join(', ')}. A taller snowman has room for them` : '')
     + (m.holes ? `. ${m.holes} ${m.holes === 1 ? 'hole falls' : 'holes fall'} out as scrap` : '')
-    + (m.engraveD ? '. The outline is Cut through and the face Engraved.' : '. Everything is Cut through.');
+    + `. The outline is Cut through${m.engraveD ? ', the face Engraved' : ''}${m.markD ? ' and the red lines Marked' : ''}.`;
   $<HTMLButtonElement>('smMake').disabled = m.pieces !== 1;
 }
 
@@ -3106,8 +3118,10 @@ $('smDice').onclick = async () => {
   manSeed = next.seed;
   $<HTMLSelectElement>('smBalls').value = String(next.balls);
   $<HTMLSelectElement>('smHat').value = next.hat;
-  $<HTMLInputElement>('smArms').checked = next.arms;
-  $<HTMLInputElement>('smNose').checked = next.nose;
+  $<HTMLSelectElement>('smArms').value = next.arms ? next.pose ?? 'out' : 'none';
+  $<HTMLSelectElement>('smNose').value = !next.nose ? 'none' : next.longNose ? 'long' : 'carrot';
+  $<HTMLSelectElement>('smMouth').value = next.mouth ?? 'smile';
+  $<HTMLSelectElement>('smButtons').value = String(next.buttons ?? 3);
   $<HTMLInputElement>('smScarf').checked = next.scarf;
   $<HTMLInputElement>('smChubby').value = String(next.chubby);
   void drawManPreview();
@@ -3123,23 +3137,27 @@ $<HTMLFormElement>('snowmanForm').onsubmit = async (ev) => {
     kind: 'path', name: 'Snowman', d: m.d, vb: { x: 0, y: 0, w: m.w, h: m.h }, closed: true, wMm: m.w, hMm: m.h, op: 'cut',
     snow: { thinMm: m.thinMm, hMm: m.h, minMm: manMin, maker: 'Snowman maker' },
   };
-  const eb = m.engraveBox;
-  if (!m.engraveD || !eb || parts.length + 2 > MAX_PARTS) addPart(outline);
+  // the face as an Engrave part and the carrot, scarf and hat lines as a Mark part on top, grouped with the
+  // outline (like the logos in Shapes)
+  const layers: [string, NonNullable<typeof m.engraveBox>, OpKind, string][] = [];
+  if (m.engraveD && m.engraveBox) layers.push([m.engraveD, m.engraveBox, 'engrave', 'Snowman face']);
+  if (m.markD && m.markBox) layers.push([m.markD, m.markBox, 'score', 'Snowman lines']);
+  if (!layers.length || parts.length + 1 + layers.length > MAX_PARTS) addPart(outline);
   else {
-    // the face as an Engrave part on top, grouped with the outline (like the logos in Shapes)
     const spot = newSpot();
     const a: DesignPart = { id: nextId++, source: outline, ...spot, scale: 1, rotateDeg: 0 };
-    const face: DesignPart = {
+    const more = layers.map(([d, b, op, name]): DesignPart => ({
       id: nextId++,
-      source: { kind: 'path', name: 'Snowman face', d: m.engraveD, vb: eb, closed: true, wMm: eb.w, hMm: eb.h, op: 'engrave' },
-      xMm: round(spot.xMm - m.w + eb.x + eb.w), yMm: round(spot.yMm + eb.y), scale: 1, rotateDeg: 0,
-    };
-    parts.push(a, face);
+      source: { kind: 'path', name, d, vb: b, closed: op === 'engrave', wMm: b.w, hMm: b.h, op },
+      xMm: round(spot.xMm - m.w + b.x + b.w), yMm: round(spot.yMm + b.y), scale: 1, rotateDeg: 0,
+    }));
+    parts.push(a, ...more);
     changed();
-    setGroup([a.id, face.id]);
+    setGroup([a.id, ...more.map((q) => q.id)]);
   }
   manSeed = 1 + Math.floor(Math.random() * 1e6); // the next one is new
-  warn(`Snowman made${m.engraveD ? ': the outline is Cut through and the face Engraved, grouped so they move together' : ''}. To change its size, make a new one here: shrinking it on the bed makes its lines thinner.`, '✓');
+  const said = [m.engraveD ? 'the face Engraved' : '', m.markD ? 'the red lines Marked' : ''].filter(Boolean).join(' and ');
+  warn(`Snowman made${said ? `: the outline is Cut through and ${said}, grouped so they move together` : ''}. To change its size, make a new one here: shrinking it on the bed makes its lines thinner.`, '✓');
 };
 
 // ---------- pattern tool ----------

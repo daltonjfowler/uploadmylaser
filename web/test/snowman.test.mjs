@@ -4,7 +4,7 @@ import { measure, sharpTurns } from './thin-check.mjs';
 
 const { makeSnowman, surpriseSnowman, SNOWMAN_LIMITS } = await import('../src/snowman.ts');
 
-// SNOW_FULL=1 runs every mix (864 + 200 dice, several minutes); the default is a spread of them.
+// SNOW_FULL=1 runs every mix (1152 + 200 dice, several minutes); the default is a spread of them.
 const FULL = !!process.env.SNOW_FULL;
 const base = { sizeMm: 120, seed: 1, balls: 3, hat: 'top', arms: true, nose: true, scarf: true, face: 'holes', chubby: 0.4, hole: false, minMm: 3.2 };
 
@@ -23,18 +23,25 @@ function assertWhole(spec) {
     const e = m.engraveBox;
     assert.ok(e && e.x >= 0 && e.y >= 0 && e.x + e.w <= m.w + 0.01 && e.y + e.h <= m.h + 0.01, `${what} engraving outside the snowman`);
   }
+  if (m.markD) {
+    const b = m.markBox;
+    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.w <= m.w + 0.01 && b.y + b.h <= m.h + 0.01, `${what} Mark lines outside the snowman`);
+    assert.match(m.markD, /^(M[\d. L]+)+$/, what); // open lines
+  }
   return m;
 }
 
 test('every mix of settings cuts out as one piece with no part too thin', () => {
   let n = 0;
-  for (const hat of ['top', 'beanie', 'none']) {
+  const poses = ['out', 'wave', 'up', 'down'], mouths = ['smile', 'grin', 'oh', 'none'];
+  for (const hat of ['top', 'beanie', 'santa', 'none']) {
     for (const balls of [3, 2]) {
       for (const face of ['holes', 'engrave', 'none']) {
         for (const extras of FULL ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, n % 7]) {
           for (const [sizeMm, minMm] of FULL ? [[40, 2], [120, 3.2], [220, 6]] : [[40, 3.2], [150, 6]]) {
             for (const chubby of FULL ? [0, 1] : [(n % 3) / 2]) {
-              const spec = { ...base, hat, balls, face, sizeMm, minMm, chubby, arms: !!(extras & 1), nose: !!(extras & 2), scarf: !!(extras & 4), hole: n % 2 === 0, seed: ++n };
+              const spec = { ...base, hat, balls, face, sizeMm, minMm, chubby, arms: !!(extras & 1), nose: !!(extras & 2), scarf: !!(extras & 4), hole: n % 2 === 0,
+                pose: poses[n % 4], mouth: mouths[(n >> 2) % 4], buttons: n % 6, longNose: n % 5 < 2, seed: ++n };
               const m = assertWhole(spec);
               assert.ok(m.h > sizeMm * 0.98 && m.h < sizeMm + 0.5, `${JSON.stringify(spec)} h=${m.h}`);
             }
@@ -43,7 +50,7 @@ test('every mix of settings cuts out as one piece with no part too thin', () => 
       }
     }
   }
-  assert.equal(n, FULL ? 3 * 2 * 3 * 8 * 3 * 2 : 3 * 2 * 3 * 2 * 2);
+  assert.equal(n, FULL ? 4 * 2 * 3 * 8 * 3 * 2 : 4 * 2 * 3 * 2 * 2);
 });
 
 test('dice rolls all cut out whole', () => {
@@ -83,4 +90,33 @@ test('sizes are kept inside the limits, and the path is a sane size', () => {
   const big = makeSnowman({ ...base, sizeMm: 400, hat: 'beanie', hole: true });
   assert.ok(big.points < 40000, String(big.points));
   assert.match(big.d, /^M[\d. L]+Z(M[\d. L]+Z)*$/);
+});
+
+test('the cut carrot, the scarf and the hat get Mark lines on the snow; a bare snowman has none', () => {
+  const nose = makeSnowman({ ...base, hat: 'none', scarf: false, arms: false });
+  assert.ok(nose.markD.length > 0, 'carrot lines');
+  assert.equal(makeSnowman({ ...base, hat: 'none', scarf: false, nose: false }).markD, '');
+  assert.ok(makeSnowman({ ...base, hat: 'santa', scarf: false, nose: false }).markD.length > 0, 'hat lines');
+  // an Engraved face engraves the carrot and scarf instead of marking them
+  assert.equal(makeSnowman({ ...base, face: 'engrave', hat: 'none' }).markD, '');
+});
+
+test('buttons: as many as asked when they fit, one fewer at a time when they do not', () => {
+  for (const buttons of [0, 1, 2, 3, 4, 5]) {
+    const m = makeSnowman({ ...base, sizeMm: 300, buttons, mouth: 'oh' });
+    assert.deepEqual(m.left, [], `${buttons}: ${m.left}`);
+    assert.equal(m.holes, 2 + 1 + buttons, `${buttons} buttons`);
+  }
+  const small = makeSnowman({ ...base, buttons: 5 });
+  assert.ok(small.left.some((w) => / of the buttons$/.test(w)), small.left.join());
+  assert.ok(small.holes > 2 + 1 + 1, String(small.holes));
+});
+
+test('every mouth and arm pose is drawn', () => {
+  const holes = (o) => makeSnowman({ ...base, buttons: 0, ...o }).holes;
+  assert.equal(holes({ mouth: 'none' }), 2);
+  for (const mouth of ['smile', 'grin', 'oh']) assert.equal(holes({ mouth }), 3, mouth);
+  const d = new Set(['out', 'wave', 'up', 'down'].map((pose) => makeSnowman({ ...base, pose }).d));
+  assert.equal(d.size, 4);
+  assert.notEqual(makeSnowman({ ...base, longNose: true }).d, makeSnowman(base).d);
 });

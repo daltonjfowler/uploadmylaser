@@ -87,7 +87,9 @@ body.app > .hint { grid-row: 3; }
 .sizebar #selControls { display: contents; }
 .sizebar #textControls { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; } /* text, font and size stay together */
 .sizebar .muted { color: var(--muted); }
-.workarea { display: grid; grid-template-columns: 64px minmax(0, 1fr) var(--panels-w, 300px); grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; }
+/* the tool column grows to its longest word (Snowflake spilt out of a fixed 64px with a bigger Chrome font size,
+   Dalton 2026-12-22) */
+.workarea { display: grid; grid-template-columns: minmax(64px, min-content) minmax(0, 1fr) var(--panels-w, 300px); grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .tools { display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--chrome2); border-right: 1px solid var(--line); }
 .tool { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 1.2rem; }
 .tool span { font-size: .7rem; }
@@ -168,7 +170,7 @@ button.toplink { background: transparent; font: inherit; font-size: .9rem; curso
 @media (max-width: 760px) {
   .panelgrip { display: none; }
   body.app { height: auto; overflow: auto; }
-  .workarea { grid-template-columns: 56px 1fr; }
+  .workarea { grid-template-columns: minmax(56px, min-content) 1fr; }
   .stage { height: 60vh; }
   .panels { grid-column: 1 / -1; border-left: 0; }
   .tools { overflow-y: auto; }
