@@ -37,10 +37,11 @@ anything not marked verified there as a guess.
   3.2 mm at its `insertMm`; the page loads the prebuilt `holiday-shapes.gen.ts` (no clipper at runtime). After
   changing `holidays.ts`, run `npm run shapes` (a test fails if the file is stale). Tests: `snowman.test.mjs`,
   `holidays.test.mjs` (`SNOW_FULL=1` for every snowman mix).
-- Snowman and snowflake choices (Dalton 2026-12-22): new spec fields are optional and their defaults give the old
-  output exactly (snowflake: `arms` 6/8/12, `angle`, `twigs`, `fork` tips; snowman: `pose`, `mouth`, `buttons`,
-  `longNose`, Santa hat). The cut carrot is a fat cone with ring marks: a thin even rod read as phallic. The
-  snowman's `markD` is open Mark (red, `score`) lines where the carrot, scarf and hat sit on the snow (`clipLines`).
+- Snowman and snowflake choices (Dalton 2026-12-22): new spec fields are optional (snowflake: `arms` 6/8/12,
+  `angle`, `twigs`, `fork` tips; snowman: `pose`, `mouth`, `buttons`, `longNose`, Santa hat). Twigs grow on the arms
+  between branches and on branches with room, never closer than 1.5 mm to a branch or the next arm's slice (Dalton:
+  the first slider barely changed anything; crowded twigs merged into lumps). The cut carrot is a fat cone with
+  ring marks: a thin even rod read as phallic. The snowman's `markD` is open Mark (red, `score`) lines where the carrot, scarf and hat sit on the snow (`clipLines`).
   `dropHooks` also fills any doubling-back slit under 1.2 mm wide (clipper left them at arrow tips).
 - Greek letters (2026-12-21): `GREEK_FONTS` / `GREEK_LETTERS` in `shared/contracts.ts`; the Α Β Γ buttons switch a
   font with no Greek to the first Greek font. `container/tests/test_fonts.py` checks every Greek font has every letter.

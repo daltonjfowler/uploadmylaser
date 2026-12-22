@@ -103,6 +103,20 @@ function arm(spec: SnowSpec, R: number, w: number, inner: number, random: () => 
   const a = ((spec.angle ?? 60) * Math.PI) / 180; // 60 degrees off the arm is real ice
   const out: Pt = [Math.sin(a), Math.cos(a)];
   const crowd = Math.min(1, 6 / (spec.arms ?? 6)); // shorter branches when more arms share the room
+  const tw = spec.twigs ?? 0.65;
+  const room = n ? (last - first) / n : last - first; // between branches, as a share of R
+  // the edge of this arm's slice of the circle: a twig stops this far short of it, so it never runs into the next
+  // arm's branches and twigs (they are its mirror image across the edge)
+  const edge: Pt = [Math.sin(Math.PI / (spec.arms ?? 6)), Math.cos(Math.PI / (spec.arms ?? 6))];
+  const margin = (wb + ws) / 2 + 1.5;
+  const inSlice = (at: Pt, dir: Pt, ls: number) => {
+    const c0 = edge[0] * at[1] - edge[1] * at[0], c1 = edge[0] * dir[1] - edge[1] * dir[0];
+    if (c0 < margin) return 0; // it would start where the next arm's branches are
+    return c1 < 0 ? Math.min(ls, (c0 - margin) / -c1) : ls;
+  };
+  // the longest a twig may be: it runs toward the next branch, and must stay 1.5 mm clear of it at their angle
+  const gap = room * R - ((wb + ws) / 2 + 1.5) / Math.sin(a); // under 1.5 line widths: no room, no twig
+  const bt: number[] = []; // where the branches really start, as a share of R
   for (let i = 0; i < n; i++) {
     const t = first + ((last - first) * (i + 0.5)) / n + ((random() - 0.5) * (last - first)) / (n * 2.5);
     const from: Pt = [0, t * R];
@@ -112,14 +126,35 @@ function arm(spec: SnowSpec, R: number, w: number, inner: number, random: () => 
     if (L < 1.5 * wb) continue; // no room left before the edge
     const tip = add(from, out, L);
     strokes.push({ pts: [from, tip], w: wb });
-    // a twig pair on long branches: one along the arm, one turned back, like a fern
-    if (L > 0.2 * crowd * R && random() < (spec.twigs ?? 0.65)) {
-      const at = add(from, out, L * (0.45 + 0.15 * random()));
-      for (const dir of [[0, 1], [Math.sin(2 * a), Math.cos(2 * a)]] as Pt[]) {
-        const ls = Math.min(L * (0.3 + 0.15 * random()), reach(at, dir, R - ws / 2));
-        if (ls >= 1.5 * ws) strokes.push({ pts: [at, add(at, dir, ls)], w: ws });
+    bt.push(t);
+    // twig pairs: one along the arm, one turned back, like a fern. Any branch with room for one may get them
+    // (Dalton 2026-12-22: only branches over a fifth of the radius could, so the slider did little); the slider
+    // sets how many branches get them, how long they are, and a second pair on long branches.
+    if (L >= Math.max(4 * wb, 0.08 * crowd * R) && random() < tw) {
+      const spots = tw > 0.6 && L >= 10 * wb ? [0.4, 0.72] : [0.45 + 0.15 * random()];
+      for (const [k, f] of spots.entries()) {
+        const at = add(from, out, L * f);
+        for (const dir of [[0, 1], [Math.sin(2 * a), Math.cos(2 * a)]] as Pt[]) {
+          // never longer than the gap to the next branch, so twigs do not run into it
+          const ls = inSlice(at, dir, Math.min(L * (0.25 + 0.15 * random()) * (0.7 + 0.5 * tw) * (k ? 0.7 : 1), gap, reach(at, dir, R - ws / 2)));
+          if (ls >= 1.5 * ws) strokes.push({ pts: [at, add(at, dir, ls)], w: ws });
+        }
       }
     }
+  }
+  // short twig pairs on the arm itself, between the branches and past the last one: short branches have no
+  // room for twigs of their own, so this is where the slider shows on most snowflakes
+  // between the branches and before the first (not by the tip: the last branch and the tip crowd it there)
+  // each at least 1.5 mm clear of the branches beside it (twig and branch run side by side)
+  const need = ((wb + ws) / 2 + 1.5) / (R * Math.sin(a));
+  const slots: number[] = [];
+  for (let i = bt.length - 1; i > 0; i--) if (bt[i] - bt[i - 1] >= 2 * need) slots.push((bt[i] + bt[i - 1]) / 2);
+  if (bt.length && bt[0] - need >= first) slots.push(bt[0] - need);
+  if (!bt.length) slots.push(0.55, 0.75, 0.35);
+  for (const t of slots.slice(0, Math.round(tw * 3))) {
+    const from: Pt = [0, t * R];
+    const ls = inSlice(from, out, Math.min(Math.max(2 * ws, 0.06 * crowd * R * (0.6 + 0.8 * tw)), reach(from, out, R - ws / 2)));
+    if (ls >= 1.5 * ws) strokes.push({ pts: [from, add(from, out, ls)], w: ws });
   }
   return { strokes, fills };
 }
