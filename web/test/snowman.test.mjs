@@ -19,7 +19,7 @@ function assertWhole(spec) {
   assert.equal(sharpTurns(m.d), 0, `${what} needle or hook in the outline`);
   assert.ok(m.thinMm >= spec.minMm - 0.05, `${what} thinMm ${m.thinMm}`);
   if (m.engraveD) {
-    assert.equal(spec.face, 'engrave', what);
+    assert.ok(spec.face === 'engrave' || (spec.nose && spec.noseLook === 'engrave'), what);
     const e = m.engraveBox;
     assert.ok(e && e.x >= 0 && e.y >= 0 && e.x + e.w <= m.w + 0.01 && e.y + e.h <= m.h + 0.01, `${what} engraving outside the snowman`);
   }
@@ -41,7 +41,7 @@ test('every mix of settings cuts out as one piece with no part too thin', () => 
           for (const [sizeMm, minMm] of FULL ? [[40, 2], [120, 3.2], [220, 6]] : [[40, 3.2], [150, 6]]) {
             for (const chubby of FULL ? [0, 1] : [(n % 3) / 2]) {
               const spec = { ...base, hat, balls, face, sizeMm, minMm, chubby, arms: !!(extras & 1), nose: !!(extras & 2), scarf: !!(extras & 4), hole: n % 2 === 0,
-                pose: poses[n % 4], mouth: mouths[(n >> 2) % 4], buttons: n % 6, longNose: n % 5 < 2, seed: ++n };
+                pose: poses[n % 4], mouth: mouths[(n >> 2) % 4], buttons: n % 6, longNose: n % 5 < 2, noseLook: [undefined, 'mark', 'engrave'][n % 3], seed: ++n };
               const m = assertWhole(spec);
               assert.ok(m.h > sizeMm * 0.98 && m.h < sizeMm + 0.5, `${JSON.stringify(spec)} h=${m.h}`);
             }
@@ -99,6 +99,31 @@ test('the cut carrot, the scarf and the hat get Mark lines on the snow; a bare s
   assert.ok(makeSnowman({ ...base, hat: 'santa', scarf: false, nose: false }).markD.length > 0, 'hat lines');
   // an Engraved face engraves the carrot and scarf instead of marking them
   assert.equal(makeSnowman({ ...base, face: 'engrave', hat: 'none' }).markD, '');
+});
+
+test('the carrot can be Marked or Engraved, on a cut nose and on an Engraved face', () => {
+  const bare = { ...base, hat: 'none', scarf: false, arms: false };
+  for (const face of ['holes', 'none', 'engrave']) {
+    for (const longNose of [false, true]) {
+      const marked = makeSnowman({ ...bare, face, longNose, noseLook: 'mark' });
+      const filled = makeSnowman({ ...bare, face, longNose, noseLook: 'engrave' });
+      const what = `${face} ${longNose}`;
+      assert.ok(marked.markD.length > 0, `${what} marked carrot has lines`);
+      assert.equal(filled.markD, '', `${what} engraved carrot has no lines`);
+      assert.equal(marked.d, filled.d, `${what} same outline either way`);
+      if (face !== 'engrave') {
+        assert.equal(marked.engraveD, '', what);
+        assert.ok(filled.engraveD.length > 0, `${what} carrot engraved`);
+        // the engraved carrot reaches out past the head, toward its cut tip
+        assert.ok(filled.engraveBox.w > 0.1 * filled.w, `${what} ${filled.engraveBox.w}`);
+      } else {
+        assert.ok(filled.engraveD.length > marked.engraveD.length, `${what} engraved face carrot`);
+      }
+    }
+  }
+  // the default follows the face
+  assert.equal(makeSnowman({ ...bare }).engraveD, '');
+  assert.equal(makeSnowman({ ...bare, face: 'engrave' }).markD, '');
 });
 
 test('buttons: as many as asked when they fit, one fewer at a time when they do not', () => {

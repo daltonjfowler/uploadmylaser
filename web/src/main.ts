@@ -3067,6 +3067,7 @@ function manSpecFromForm(lib: ManLib): import('./snowman').SnowmanSpec {
     pose: (pick('smArms') === 'none' ? 'out' : pick('smArms')) as import('./snowman').ArmPose,
     nose: pick('smNose') !== 'none',
     longNose: pick('smNose') === 'long',
+    noseLook: pick('smNoseLook') as import('./snowman').NoseLook,
     mouth: pick('smMouth') as import('./snowman').MouthKind,
     buttons: v('smButtons'),
     scarf: on('smScarf'),
@@ -3095,7 +3096,7 @@ async function drawManPreview(): Promise<void> {
     + (t ? ` (your material is ${t} mm, so nothing goes under ${manMin} mm)` : ` (nothing goes under ${manMin} mm)`)
     + (left.length ? `. Too small to ${$<HTMLSelectElement>('smFace').value === 'holes' ? 'cut' : 'engrave'} at this size, so left off: ${left.join(', ')}. A taller snowman has room for them` : '')
     + (m.holes ? `. ${m.holes} ${m.holes === 1 ? 'hole falls' : 'holes fall'} out as scrap` : '')
-    + `. The outline is Cut through${m.engraveD ? ', the face Engraved' : ''}${m.markD ? ' and the red lines Marked' : ''}.`;
+    + `. The outline is Cut through${m.engraveD ? ', the blue parts Engraved' : ''}${m.markD ? ' and the red lines Marked' : ''}.`;
   $<HTMLButtonElement>('smMake').disabled = m.pieces !== 1;
 }
 
@@ -3112,6 +3113,11 @@ $('toolSnowman').onclick = () => {
 };
 $('smCancel').onclick = () => { $('snowmanDlg').hidden = true; };
 $('snowmanForm').addEventListener('input', updateManPreview);
+// an Engraved face starts with its carrot engraved too, holes with it marked; either can then be changed
+$('smFace').addEventListener('change', () => {
+  $<HTMLSelectElement>('smNoseLook').value = $<HTMLSelectElement>('smFace').value === 'engrave' ? 'engrave' : 'mark';
+  updateManPreview();
+});
 $('smDice').onclick = async () => {
   const lib = await (manLib ??= import('./snowman'));
   const next = lib.surpriseSnowman(manSpecFromForm(lib));
@@ -3120,6 +3126,7 @@ $('smDice').onclick = async () => {
   $<HTMLSelectElement>('smHat').value = next.hat;
   $<HTMLSelectElement>('smArms').value = next.arms ? next.pose ?? 'out' : 'none';
   $<HTMLSelectElement>('smNose').value = !next.nose ? 'none' : next.longNose ? 'long' : 'carrot';
+  $<HTMLSelectElement>('smNoseLook').value = next.noseLook ?? 'mark';
   $<HTMLSelectElement>('smMouth').value = next.mouth ?? 'smile';
   $<HTMLSelectElement>('smButtons').value = String(next.buttons ?? 3);
   $<HTMLInputElement>('smScarf').checked = next.scarf;
@@ -3156,7 +3163,7 @@ $<HTMLFormElement>('snowmanForm').onsubmit = async (ev) => {
     setGroup([a.id, ...more.map((q) => q.id)]);
   }
   manSeed = 1 + Math.floor(Math.random() * 1e6); // the next one is new
-  const said = [m.engraveD ? 'the face Engraved' : '', m.markD ? 'the red lines Marked' : ''].filter(Boolean).join(' and ');
+  const said = [m.engraveD ? 'the blue parts Engraved' : '', m.markD ? 'the red lines Marked' : ''].filter(Boolean).join(' and ');
   warn(`Snowman made${said ? `: the outline is Cut through and ${said}, grouped so they move together` : ''}. To change its size, make a new one here: shrinking it on the bed makes its lines thinner.`, '✓');
 };
 

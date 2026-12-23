@@ -42,6 +42,8 @@ anything not marked verified there as a guess.
   between branches and on branches with room, never closer than 1.5 mm to a branch or the next arm's slice (Dalton:
   the first slider barely changed anything; crowded twigs merged into lumps). The cut carrot is a fat cone with
   ring marks: a thin even rod read as phallic. The snowman's `markD` is open Mark (red, `score`) lines where the carrot, scarf and hat sit on the snow (`clipLines`).
+  `noseLook` (Dalton 2026-12-23) draws either carrot (cut or on an Engraved face) as Mark lines or filled Engraving;
+  unset, it follows the face (Engraved face: engrave, else mark). The page's Face select resets it the same way.
   `dropHooks` also fills any doubling-back slit under 1.2 mm wide (clipper left them at arrow tips).
 - Greek letters (2026-12-21): `GREEK_FONTS` / `GREEK_LETTERS` in `shared/contracts.ts`; the Α Β Γ buttons switch a
   font with no Greek to the first Greek font. `container/tests/test_fonts.py` checks every Greek font has every letter.

@@ -43,7 +43,11 @@ export interface SnowmanSpec {
   buttons?: number;
   /** a longer carrot */
   longNose?: boolean;
+  /** the carrot drawn on the snow as Mark lines or filled Engraving (default: Engraved on an Engraved face, else Marked) */
+  noseLook?: NoseLook;
 }
+
+export type NoseLook = 'mark' | 'engrave';
 
 export interface Snowman {
   /** SVG path, mm, y down, top-left of its box at 0,0 */
@@ -77,8 +81,12 @@ interface Feature { what: string; parts: Paths[]; tooSmall: boolean; fewer?: Fea
 interface Layout {
   solid: Paths;
   balls: Ball[];
-  /** the engraved carrot (Engraved face only) */
+  /** the carrot to Engrave (null when it is Marked or left off) */
   carrot: Paths | null;
+  /** the carrot is the cut one sticking out (else drawn on the face) */
+  noseCut: boolean;
+  /** thin bands left out of an engraved cut carrot, so its rings show */
+  noseGaps: Paths;
   /** the scarf, to engrave on an Engraved face so it shows */
   scarf: Paths | null;
   features: Feature[];
@@ -197,15 +205,34 @@ function layout(spec: SnowmanSpec, s: number): Layout {
   }
 
   // carrot nose. Engraved face: drawn on the face, pointing to one side. Otherwise cut: from inside the head out
-  // past one side, never thinner than minMm at the tip.
+  // past one side, never thinner than minMm at the tip. Either kind is Engraved (filled) or Marked (its outline and
+  // two rings), as asked (Dalton 2026-12-23).
   let carrot: Paths | null = null;
+  let noseGaps: Paths = [];
+  const look: NoseLook = spec.noseLook ?? (spec.face === 'engrave' ? 'engrave' : 'mark');
+  /** two rings across a carrot, each from one edge (`over` its half width out) most of the way across, past `t0` */
+  const rings = (base: Pt, tip: Pt, wb: number, wt: number, t0: number, over: number): Pt[][] => {
+    const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+    const d: Pt = [(tip[0] - base[0]) / L, (tip[1] - base[1]) / L];
+    const u: Pt = [-d[1], d[0]];
+    return [[1, t0 + 0.3 * (1 - t0)], [-1, t0 + 0.6 * (1 - t0)]].map(([k, t]) => {
+      const c = add(base, d, L * t);
+      const hw = (wb / 2) * (1 - t) + (wt / 2) * t;
+      return [add(c, u, over * k * hw), add(c, u, -0.3 * k * hw)];
+    });
+  };
   if (spec.nose && spec.face === 'engrave') {
     const base = add(head.c, [-nose * 0.06 * rh, -0.03 * rh]);
     const tip = add(head.c, [nose * 0.8 * rh, -0.13 * rh]);
     const w = 0.13 * rh;
     const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
     const u: Pt = [-(tip[1] - base[1]) / L, (tip[0] - base[0]) / L];
-    carrot = paths([[add(base, u, w), tip, add(base, u, -w)], circle(w, base)]);
+    const face = paths([[add(base, u, w), tip, add(base, u, -w)], circle(w, base)]);
+    if (look === 'engrave') carrot = face;
+    else {
+      marks.push(...union(face));
+      strokes.push(...paths(rings(base, tip, 2 * w, 0, 0.3, 1)));
+    }
   } else if (spec.nose) {
     // a short, fat cone with rings, so it reads as a carrot: an even rod with a round end did not (Dalton
     // 2026-12-22). The tip cannot be thinner than minMm, so the base is much wider. It starts beside the eyes.
@@ -219,13 +246,14 @@ function layout(spec: SnowmanSpec, s: number): Layout {
     const cut: Pt[][] = [[add(base, u, wb / 2), add(tip, u, m / 2), add(tip, u, -m / 2), add(base, u, -wb / 2)], circle(m / 2, tip)];
     polys.push(...cut);
     widths.push(m);
-    marks.push(...union(paths(cut))); // its outline on the face
-    // two rings on the part that sticks out, each from one edge most of the way across
-    const out = (0.95 - 0.55) / (tipX - 0.55);
-    for (const [k, t] of [[1, out + 0.3 * (1 - out)], [-1, out + 0.6 * (1 - out)]]) {
-      const c = add(base, d, L * t);
-      const hw = (wb / 2) * (1 - t) + (m / 2) * t;
-      strokes.push(paths([[add(c, u, 1.5 * k * hw), add(c, u, -0.3 * k * hw)]])[0]);
+    // two rings on the part that sticks out
+    const ring = rings(base, tip, wb, m, (0.95 - 0.55) / (tipX - 0.55), 1.5);
+    if (look === 'engrave') {
+      carrot = paths(cut); // the whole carrot filled, the rings left as thin snow lines across it
+      noseGaps = ring.flatMap((r) => band(r, Math.max(0.8, 0.04 * rh)));
+    } else {
+      marks.push(...union(paths(cut))); // its outline on the face
+      strokes.push(...paths(ring));
     }
   }
 
@@ -280,7 +308,7 @@ function layout(spec: SnowmanSpec, s: number): Layout {
     if (nb) features.push(buttonsAt(nb));
   }
   solid.push(...paths(polys));
-  return { solid, balls, carrot, scarf, features, widths, marks, strokes };
+  return { solid, balls, carrot, noseCut: spec.nose && spec.face !== 'engrave', noseGaps, scarf, features, widths, marks, strokes };
 }
 
 export function makeSnowman(input: SnowmanSpec): Snowman {
@@ -359,7 +387,11 @@ export function makeSnowman(input: SnowmanSpec): Snowman {
     const on = difference(intersection(union(lay.scarf), grow(shape, -0.8 * U)), engrave.length ? grow(engrave, 0.8 * U) : []);
     engrave = union(engrave, grow(on, -0.4 * U));
   }
-  if (lay.carrot && !left.includes('eyes')) {
+  if (lay.carrot && lay.noseCut) {
+    // the cut carrot filled, a little inside the cut line and clear of the face
+    const keepOff = union([...(engrave.length ? grow(engrave, 0.5 * U) : []), ...lay.noseGaps]);
+    engrave = union(engrave, difference(intersection(lay.carrot, grow(shape, -0.6 * U)), keepOff));
+  } else if (lay.carrot && !left.includes('eyes')) {
     // the carrot on the face, kept inside the head and clear of the eyes and smile
     const head = lay.balls[lay.balls.length - 1];
     const onFace = difference(intersection(lay.carrot, grow(paths([circle(head.r, head.c)]), -0.8 * U)), engrave.length ? grow(engrave, 0.5 * U) : []);
@@ -407,5 +439,6 @@ export function surpriseSnowman(base: SnowmanSpec, random = Math.random): Snowma
     mouth: pick(['smile', 'smile', 'grin', 'oh'] as const),
     buttons: 2 + Math.floor(random() * 3),
     longNose: random() < 0.3,
+    noseLook: random() < 0.5 ? 'mark' : 'engrave',
   };
 }
